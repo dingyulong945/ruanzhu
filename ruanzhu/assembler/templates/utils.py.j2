@@ -1,0 +1,67 @@
+"""公共助手：分页计算、CSV 导出、日期区间、字段挑选。"""
+import csv
+import io
+from datetime import date, timedelta
+
+
+def calc_pages(total, per_page):
+    """总记录数换算页数，至少 1 页。"""
+    if per_page <= 0:
+        raise ValueError("per_page 必须为正数")
+    return max(1, (total + per_page - 1) // per_page)
+
+
+def parse_page(raw, default=1):
+    """解析页码参数，非法输入回退默认值。"""
+    try:
+        page = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return page if page >= 1 else default
+
+
+def csv_response(rows, header, filename):
+    """生成 CSV 下载响应（带 BOM，Excel 打开中文不乱码）。"""
+    buf = io.StringIO()
+    buf.write("\ufeff")
+    writer = csv.writer(buf)
+    writer.writerow(header)
+    for row in rows:
+        writer.writerow([v if v is not None else "" for v in row])
+    from flask import Response
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=" + filename},
+    )
+
+
+def recent_days(n=30):
+    """最近 n 天的日期列表（含今天，旧在前）。"""
+    today = date.today()
+    return [today - timedelta(days=i) for i in range(n - 1, -1, -1)]
+
+
+def month_start(months_back=0):
+    """往前数 months_back 个月的月初日期。"""
+    today = date.today()
+    month = today.month - months_back
+    year = today.year
+    while month <= 0:
+        month += 12
+        year -= 1
+    return date(year, month, 1)
+
+
+def pick(data, keys):
+    """从字典中挑出指定键（缺省补空串），用于详情/导出场景。"""
+    return {k: (data.get(k) or "") for k in keys}
+
+
+def fmt_int(value):
+    """数字统一显示：None 显示 0，浮点数去掉多余小数。"""
+    if value is None:
+        return 0
+    if isinstance(value, float) and value == int(value):
+        return int(value)
+    return value

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# {{ bp.software_name }} 一键启动脚本
+cd "$(dirname "$0")"
+pip install -r requirements.txt --quiet
+python seed.py --reset
+python run_server.py --port 8000

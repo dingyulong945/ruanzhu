@@ -1,0 +1,35 @@
+{% raw %}{% extends "base.html" %}{% endraw %}
+{% raw %}{% block page_title %}通知公告{% endblock %}{% endraw %}
+{% raw %}{% block content %}{% endraw %}
+<div class="page-head">
+  <h2 class="page-title">通知公告</h2>
+</div>
+{% raw %}
+<div class="stat-strip">
+  <div class="stat-cell">
+    <div class="stat-num">{{ items | length }}</div>
+    <div class="stat-desc">公告总数</div>
+  </div>
+  {% for tag, cnt in tags.items() %}
+  <div class="stat-cell">
+    <div class="stat-num">{{ cnt }}</div>
+    <div class="stat-desc">{{ tag }}类公告</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="notice-grid">
+  {% for it in items %}
+  <article class="notice-card">
+    <div class="nc-top">
+      <span class="tag tag-{{ loop.index0 % 8 }}">{{ it.tag }}</span>
+      <span class="nc-date">{{ it.date }}</span>
+    </div>
+    <h3 class="nc-title">{{ it.title }}</h3>
+    <p class="nc-content">{{ it.content }}</p>
+    <div class="nc-foot">发布：{{ it.publisher }}</div>
+  </article>
+  {% endfor %}
+</div>
+{% endraw %}
+{% raw %}{% endblock %}{% endraw %}

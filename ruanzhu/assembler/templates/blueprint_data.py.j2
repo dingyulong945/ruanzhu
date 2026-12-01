@@ -1,0 +1,29 @@
+"""系统元数据：菜单、看板配置、模块索引。"""
+APP_TITLE = "{{ bp.software_name }}"
+APP_VERSION = ""
+
+# 侧边菜单（顺序即展示顺序）
+MENU = [
+{% for m in mods %}    {"id": "{{ m.id }}", "name": "{{ m.name }}", "route": "{{ m.route }}", "icon": "{{ m.icon }}"},
+{% endfor %}]
+
+MODULES = {m["id"]: m for m in MENU}
+
+# 一级菜单分组树：每组含二级菜单项（id/name/route/icon）
+MENU_GROUPS = [
+{% for g in menu_tree %}    {
+        "name": "{{ g.name }}", "icon": "{{ g.icon }}",
+        "items": [
+{% for it in g["items"] %}            {"id": "{{ it.id }}", "name": "{{ it.name }}", "route": "{{ it.route }}", "icon": "{{ it.icon }}"},
+{% endfor %}        ],
+    },
+{% endfor %}]
+
+DASHBOARD = {{ bp.dashboard | tojson }}
+
+# 运行时可切换主题（含默认种子主题与暗色主题）
+THEMES = [
+{% for p in palettes %}    {"name": "{{ p.name }}", "primary": "{{ p.primary }}"},
+{% endfor %}    {"name": "midnight", "primary": "#3b82f6"},
+]
+DEFAULT_THEME = "{{ palette.name }}"

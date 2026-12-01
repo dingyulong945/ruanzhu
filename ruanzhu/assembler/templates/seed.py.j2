@@ -1,0 +1,39 @@
+"""演示数据装载：把 data/seed_data.json 灌入 SQLite。"""
+import argparse
+import json
+import sqlite3
+
+import config
+from {{ db_import }} import init_db
+
+MODULES = [
+{% for m in mods %}    ("{{ m.id }}", "{{ m.names.table }}"),
+{% endfor %}]
+
+
+def reset_all():
+    """清空业务表后按 seed_data.json 重新装载。"""
+    payload = json.loads(config.SEED_FILE.read_text(encoding="utf-8"))
+    conn = sqlite3.connect(config.DB_PATH)
+    for mod_id, table in MODULES:
+        rows = payload["modules"].get(mod_id, [])
+        conn.execute(f"DELETE FROM {table}")
+        if not rows:
+            continue
+        cols = [k for k in rows[0].keys()]
+        marks = ", ".join("?" for _ in cols)
+        sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({marks})"
+        conn.executemany(sql, [[r.get(c) for c in cols] for r in rows])
+        print(f"[seed] {table}: {len(rows)} rows")
+    conn.commit()
+    conn.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="重置演示数据")
+    parser.add_argument("--reset", action="store_true", help="清空后重新装载")
+    args = parser.parse_args()
+    if args.reset:
+        init_db(force=True)
+    else:
+        reset_all()

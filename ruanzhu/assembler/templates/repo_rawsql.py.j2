@@ -1,0 +1,70 @@
+"""{{ m.name }} 数据访问（直接 SQL）。"""
+import config
+from {{ db_import }} import get_conn
+
+
+class {{ m.names.cls }}:
+
+    def __init__(self, conn=None):
+        self.conn = conn or get_conn()
+
+    def query(self, kw="", status="", page=1, per_page=None):
+        """分页检索：kw 模糊匹配{{ (m.field_search.label if m.field_search else '关键字') }}，status 精确匹配。"""
+        per_page = per_page or config.PAGE_SIZE
+        sql = "SELECT * FROM {{ m.names.table }} WHERE 1=1"
+        params = []
+        if kw:
+            sql += " AND {{ m.field_search.name if m.field_search else 'id' }} LIKE ?"
+            params.append("%" + kw + "%")
+{% if m.field_enum_search %}
+        if status:
+            sql += " AND {{ m.field_enum_search.name }} = ?"
+            params.append(status)
+{% endif %}
+        count_sql = sql.replace("SELECT *", "SELECT COUNT(*)", 1)
+        total = self.conn.execute(count_sql, params).fetchone()[0]
+        sql += " ORDER BY id DESC LIMIT ? OFFSET ?"
+        rows = self.conn.execute(sql, params + [per_page, (page - 1) * per_page]).fetchall()
+        return rows, total
+
+    def find(self, rid):
+        row = self.conn.execute(
+            "SELECT * FROM {{ m.names.table }} WHERE id = ?", (rid,)
+        ).fetchone()
+        return row
+
+    def insert(self, data):
+        cols = list(data.keys())
+        sql = "INSERT INTO {{ m.names.table }} ({}) VALUES ({})".format(
+            ", ".join(cols), ", ".join("?" for _ in cols)
+        )
+        cur = self.conn.execute(sql, [data[c] for c in cols])
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update(self, rid, data):
+        cols = list(data.keys())
+        sql = "UPDATE {{ m.names.table }} SET {} WHERE id = ?".format(
+            ", ".join(c + " = ?" for c in cols)
+        )
+        self.conn.execute(sql, [data[c] for c in cols] + [rid])
+        self.conn.commit()
+
+    def delete(self, rid):
+        self.conn.execute("DELETE FROM {{ m.names.table }} WHERE id = ?", (rid,))
+        self.conn.commit()
+
+    def all_rows(self, kw="", status=""):
+        """导出用：不过滤分页。"""
+        sql = "SELECT * FROM {{ m.names.table }} WHERE 1=1"
+        params = []
+        if kw:
+            sql += " AND {{ m.field_search.name if m.field_search else 'id' }} LIKE ?"
+            params.append("%" + kw + "%")
+{% if m.field_enum_search %}
+        if status:
+            sql += " AND {{ m.field_enum_search.name }} = ?"
+            params.append(status)
+{% endif %}
+        sql += " ORDER BY id DESC"
+        return self.conn.execute(sql, params).fetchall()

@@ -1,0 +1,394 @@
+{% raw %}{% extends "base.html" %}{% endraw %}
+{% raw %}{% block page_title %}{% endraw %}{{ m.name }}管理{% raw %}{% endblock %}{% endraw %}
+{% raw %}{% block content %}{% endraw %}
+<div class="page-head">
+  <h2 class="page-title">{{ m.name }}管理</h2>
+  <div class="actions">
+    <button id="export-btn" class="btn btn-plain" data-shot="export" data-url="{{ m.route }}/export"><svg class="icon"><use href="#i-download"/></svg>{{ btn.export(bp) }}</button>
+    <button id="batch-btn" class="btn btn-danger-plain"><svg class="icon"><use href="#i-trash"/></svg>批量删除</button>
+    <button id="add-btn" class="btn btn-primary" data-shot="create"><svg class="icon"><use href="#i-plus"/></svg>{{ m.btn_create }}</button>
+  </div>
+</div>
+{% raw %}
+{% endraw %}{% if m.list_view != 'publish_form' and m.list_view != 'tabs_table' %}{% raw %}
+{% if stats %}
+<div class="stat-strip" data-shot="stats">
+  <div class="stat-cell">
+    <div class="stat-num">{{ stats.total }}</div>
+    <div class="stat-desc">记录总数</div>
+  </div>
+  {% for item in stats['items'] %}
+  <div class="stat-cell">
+    <div class="stat-num">{{ item.count }}</div>
+    <div class="stat-desc"><span class="stat-dot" style="background: {{ item.color }}"></span>{{ item.label }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endraw %}{% endif %}
+{% if m.list_view != 'publish_form' %}
+<form class="search-bar" data-shot="search" method="get" action="{{ m.route }}">
+  <div class="field">
+    <span class="label">{{ m.field_search.label }}：</span>
+    <div class="kw-wrap"><input id="kw" type="text" name="kw" value="" placeholder="输入{{ m.field_search.label }}关键词检索"></div>
+  </div>
+{% if m.field_enum_search %}
+  <div class="field">
+    <span class="label">{{ m.field_enum_search.label }}：</span>
+    <select name="status">
+      <option value="">全部</option>
+      {% for opt in m.field_enum_search.options %}
+      <option value="{{ opt }}">{{ opt }}</option>
+      {% endfor %}
+    </select>
+  </div>
+{% endif %}
+  <button type="submit" class="btn btn-primary"><svg class="icon"><use href="#i-search"/></svg>{{ btn.search(bp) }}</button>
+  <button type="button" id="reset-btn" class="btn btn-plain">重置</button>
+</form>
+{% endif %}
+{% if m.list_view == 'publish_form' %}
+<div class="pub-wrap" data-shot="table">
+  <aside class="pub-cats panel-card">
+    <h3 class="panel-title"><svg class="icon"><use href="#i-folder"/></svg>{{ m.name }}分类导航</h3>
+{% raw %}    {% set catf = fields | selectattr('type', 'equalto', 'enum') | list %}
+    {% if catf %}
+    <div class="pub-cat-list">
+      {% for opt in catf[0].options %}
+      <a class="pub-cat{% if status == opt %} on{% endif %}" href="{{ base_url }}?status={{ opt }}"><span class="pc-dot"></span><span class="pc-name">{{ opt }}</span><i class="pc-arrow">›</i></a>
+      {% endfor %}
+    </div>
+    {% endif %}{% endraw %}
+    <div class="pub-cat-tip">点击分类可按{{ (m.fields | selectattr('type', 'equalto', 'enum') | list)[0].label if (m.fields | selectattr('type', 'equalto', 'enum') | list) else '类别' }}筛选最新发布</div>
+  </aside>
+  <div class="pub-main">
+    <div class="panel-card pub-form-card">
+      <h3 class="panel-title"><svg class="icon"><use href="#i-plus"/></svg>{{ m.btn_create }}</h3>
+      <form id="publish-form" class="form-grid pub-grid">
+{% for f in m.fields_form %}        <div class="form-item{% if f.type == 'text' %} full{% endif %}">
+          <span class="label">{{ f.label }}{% if f.required %}<span class="req">*</span>{% endif %}</span>
+{% if f.type == 'enum' %}
+          <select name="{{ f.name }}">
+            {% for opt in f.options %}
+            <option value="{{ opt }}">{{ opt }}</option>
+            {% endfor %}
+          </select>
+{% elif f.type == 'text' %}
+          <textarea name="{{ f.name }}" rows="3"></textarea>
+{% else %}
+          <input type="{{ 'number' if f.type == 'number' else ('date' if f.type == 'date' else 'text') }}" name="{{ f.name }}">
+{% endif %}
+        </div>
+{% endfor %}
+        <div class="form-item full pub-pic-item">
+          <span class="label">商品图片（点击上传 / 粘贴截图）</span>
+          <img class="detail-img pub-pic" src="" alt="商品图片">
+        </div>
+      </form>
+      <div class="pub-form-foot">
+        <button id="publish-btn" class="btn btn-primary" data-shot="create" type="button"><svg class="icon"><use href="#i-plus"/></svg>{{ m.btn_create }}</button>
+        <span class="pub-hint">发布后将同步至商品浏览橱窗与首页看板统计</span>
+      </div>
+    </div>
+    <div class="panel-card">
+      <h3 class="panel-title"><svg class="icon"><use href="#i-eye"/></svg>最新发布</h3>
+      <div class="pub-mini-list">
+{% raw %}        {% set imgf2 = fields | selectattr('type', 'equalto', 'image') | list %}
+        {% set pricef2 = (fields | selectattr('type', 'in', ['float', 'number']) | list) %}
+        {% for r in rows[:4] %}
+        <div class="pub-mini" data-row='{{ r | tojson }}'>
+          {% if imgf2 and r[imgf2[0].name] %}
+          <img class="thumb" src="/static/images/{{ r[imgf2[0].name] }}" alt="图片">
+          {% endif %}
+          <div class="pm-body">
+            <div class="pm-title">{{ r[fields[1].name] if fields | length > 1 else r[fields[0].name] }}</div>
+            <div class="pm-meta">
+              {% for f in fields %}{% if f.type == 'enum' and f.in_table %}<span class="tag tag-{{ (f.options.index(r[f.name]) if r[f.name] in f.options else 0) % 8 }}">{{ r[f.name] }}</span>{% endif %}{% endfor %}
+            </div>
+          </div>
+          {% if pricef2 %}<span class="pm-price">¥ {{ r[pricef2[0].name] }}</span>{% endif %}
+          <a class="link-btn act-view" data-shot="row-detail" href="{{ base_url }}/{{ r.id }}/detail">{{ btn_detail }}</a>
+          <button class="link-btn act-edit" data-shot="row-edit" data-id="{{ r.id }}" type="button">{{ btn_edit }}</button>
+        </div>
+        {% endfor %}
+        {% if not rows %}
+        <p class="empty-tip">暂无发布记录，通过上方表单完成首次发布</p>
+        {% endif %}{% endraw %}
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  // 发布表单直提：FormData 提交至 create 接口，成功后回到本页刷新最新发布
+  document.getElementById('publish-btn').addEventListener('click', function () {
+    var form = document.getElementById('publish-form');
+    fetch('{{ m.route }}/create', { method: 'POST', body: new FormData(form) })
+      .then(function (res) { window.location.href = res.url || '{{ m.route }}'; })
+      .catch(function () { alert('网络异常，请重试'); });
+  });
+</script>
+{% elif m.list_view == 'tabs_table' %}
+<div class="tabs-bar">
+{% raw %}  {% set enumsf3 = fields | selectattr('type', 'equalto', 'enum') | list %}
+  <a class="tab-item{% if not status %} on{% endif %}" href="{{ base_url }}">全部状态<b>{{ stats.total if stats else rows | length }}</b></a>
+  {% for it in (stats['items'] if stats else []) %}
+  <a class="tab-item{% if status == it.label %} on{% endif %}" href="{{ base_url }}?status={{ it.label }}"><span class="stat-dot" style="background: {{ it.color }}"></span>{{ it.label }}<b>{{ it.count }}</b></a>
+  {% endfor %}{% endraw %}
+</div>
+<div class="table-card">
+  <table class="table-list" data-shot="table">
+    <thead>
+      <tr>
+        <th><input type="checkbox" id="check-all"></th>
+{% for f in m.fields_table %}        <th>{{ f.label }}</th>
+{% endfor %}        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+{% raw %}      {% for r in rows %}
+      <tr data-row='{{ r | tojson }}'>
+        <td><input type="checkbox" class="row-check" value="{{ r.id }}"></td>
+        {% for f in fields %}{% if f.in_table %}{% if f.type == 'enum' %}
+        <td><span class="tag tag-{{ (f.options.index(r[f.name]) if r[f.name] in f.options else 0) % 8 }}">{{ r[f.name] }}</span></td>
+        {% elif f.type == 'image' and r[f.name] %}
+        <td><img class="thumb" src="/static/images/{{ r[f.name] }}" alt="图片"></td>
+        {% else %}
+        <td>{{ r[f.name] }}</td>
+        {% endif %}{% endif %}{% endfor %}
+        <td>
+          <a class="link-btn act-view" data-shot="row-detail" href="{{ base_url }}/{{ r.id }}/detail"><svg class="icon"><use href="#i-eye"/></svg>{{ btn_detail }}</a>
+          <button class="link-btn act-edit" data-shot="row-edit" data-id="{{ r.id }}"><svg class="icon"><use href="#i-edit"/></svg>{{ btn_edit }}</button>
+          <button class="link-btn act-del" data-shot="row-delete" data-id="{{ r.id }}"><svg class="icon"><use href="#i-trash"/></svg>{{ btn_del }}</button>
+        </td>
+      </tr>
+      {% endfor %}
+      {% if not rows %}
+      <tr><td colspan="{{ fields | length + 2 }}" style="text-align:center;color:#86909c;padding:42px 0;">暂无数据</td></tr>
+      {% endif %}{% endraw %}
+    </tbody>
+  </table>
+{% elif m.list_view == 'gallery' %}
+<div class="table-card" data-shot="table">
+  <div class="gallery-grid">
+{% raw %}
+    {% for r in rows %}
+    {% set imgf = fields | selectattr('type', 'equalto', 'image') | list %}
+    {% set pricef = (fields | selectattr('type', 'in', ['float', 'number']) | list) %}
+    {% set enumsf = (fields | selectattr('type', 'equalto', 'enum') | selectattr('in_table') | list) %}
+    {% set ns = namespace(meta=none) %}
+    {% for f in fields %}{% if not ns.meta and f.type == 'string' and (f.label.endswith('昵称') or f.label.endswith('人')) %}{% set ns.meta = f %}{% endif %}{% endfor %}
+    <div class="g-card" data-row='{{ r | tojson }}'>
+      <div class="g-pic">
+        {% if imgf and r[imgf[0].name] %}
+        <img src="/static/images/{{ r[imgf[0].name] }}" alt="图片">
+        {% endif %}
+        {% for f in enumsf[:2] %}
+        <span class="g-tag">{{ r[f.name] }}</span>
+        {% endfor %}
+      </div>
+      <div class="g-body">
+        <div class="g-title">{{ r[fields[1].name] if fields | length > 1 else r[fields[0].name] }}</div>
+        <div class="g-foot">
+          {% if pricef %}
+          <span class="g-price">¥ {{ r[pricef[0].name] }}</span>
+          {% endif %}
+          <span class="g-meta">{% if ns.meta %}{{ r[ns.meta.name] }}{% endif %}</span>
+        </div>
+        <div class="g-actions">
+          <a class="link-btn act-view" data-shot="row-detail" href="{{ base_url }}/{{ r.id }}/detail"><svg class="icon"><use href="#i-eye"/></svg>{{ btn_detail }}</a>
+          <button class="link-btn act-edit" data-shot="row-edit" data-id="{{ r.id }}" type="button"><svg class="icon"><use href="#i-edit"/></svg>{{ btn_edit }}</button>
+          <button class="link-btn act-del" data-shot="row-delete" data-id="{{ r.id }}" type="button"><svg class="icon"><use href="#i-trash"/></svg>{{ btn_del }}</button>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+    {% if not rows %}
+    <div class="empty-tip">暂无数据，点击右上角按钮新增</div>
+    {% endif %}
+{% endraw %}
+  </div>
+</div>
+{% elif m.list_view == 'cards' %}
+<div class="table-card" data-shot="table">
+  <div class="card-grid cards-{{ theme.card_style }}">
+{% raw %}
+    {% for r in rows %}
+    <div class="row-card" data-row='{{ r | tojson }}'>
+      {% set imgf = fields | selectattr('type', 'equalto', 'image') | list %}
+      {% if imgf and r[imgf[0].name] %}
+      <img class="rc-pic" src="/static/images/{{ r[imgf[0].name] }}" alt="图片">
+      {% endif %}
+      <div class="rc-head">
+        <span class="rc-title">{{ r[fields[1].name] if fields | length > 1 else r[fields[0].name] }}</span>
+        {% for f in fields %}{% if f.in_table and f.type == 'enum' %}
+        <span class="tag tag-{{ (f.options.index(r[f.name]) if r[f.name] in f.options else 0) % 8 }}">{{ r[f.name] }}</span>
+        {% endif %}{% endfor %}
+      </div>
+      <div class="rc-meta">
+        {% for f in fields %}{% if f.in_table and f.type != 'enum' and f.type != 'image' and (fields | length < 2 or f.name != fields[1].name) %}
+        <div class="rc-line"><span>{{ f.label }}</span><b>{{ r[f.name] }}</b></div>
+        {% endif %}{% endfor %}
+      </div>
+      <input type="checkbox" class="row-check" value="{{ r.id }}" hidden>
+      <div class="rc-actions">
+        <a class="link-btn act-view" data-shot="row-detail" href="{{ base_url }}/{{ r.id }}/detail"><svg class="icon"><use href="#i-eye"/></svg>{{ btn_detail }}</a>
+        <button class="link-btn act-edit" data-shot="row-edit" data-id="{{ r.id }}" type="button"><svg class="icon"><use href="#i-edit"/></svg>{{ btn_edit }}</button>
+        <button class="link-btn act-del" data-shot="row-delete" data-id="{{ r.id }}" type="button"><svg class="icon"><use href="#i-trash"/></svg>{{ btn_del }}</button>
+      </div>
+    </div>
+    {% endfor %}
+    {% if not rows %}
+    <div class="empty-tip">暂无数据，点击右上角按钮新增</div>
+    {% endif %}
+{% endraw %}
+  </div>
+{% elif m.list_view == 'split' %}
+<div class="split-wrap">
+  <div class="table-card" data-shot="table">
+    <table class="table-list">
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="check-all"></th>
+{% for f in m.fields_table %}          <th>{{ f.label }}</th>
+{% endfor %}          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+{% raw %}        {% for r in rows %}
+        <tr data-row='{{ r | tojson }}'>
+          <td><input type="checkbox" class="row-check" value="{{ r.id }}"></td>
+          {% for f in fields %}{% if f.in_table %}{% if f.type == 'enum' %}
+          <td><span class="tag tag-{{ (f.options.index(r[f.name]) if r[f.name] in f.options else 0) % 8 }}">{{ r[f.name] }}</span></td>
+          {% elif f.type == 'image' and r[f.name] %}
+          <td><img class="thumb" src="/static/images/{{ r[f.name] }}" alt="图片"></td>
+          {% else %}
+          <td>{{ r[f.name] }}</td>
+          {% endif %}{% endif %}{% endfor %}
+          <td>
+            <a class="link-btn act-view" data-shot="row-detail" href="{{ base_url }}/{{ r.id }}/detail"><svg class="icon"><use href="#i-eye"/></svg>{{ btn_detail }}</a>
+            <button class="link-btn act-edit" data-shot="row-edit" data-id="{{ r.id }}"><svg class="icon"><use href="#i-edit"/></svg>{{ btn_edit }}</button>
+            <button class="link-btn act-del" data-shot="row-delete" data-id="{{ r.id }}"><svg class="icon"><use href="#i-trash"/></svg>{{ btn_del }}</button>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not rows %}
+        <tr><td colspan="{{ fields | length + 2 }}" style="text-align:center;color:#86909c;padding:42px 0;">暂无数据</td></tr>
+        {% endif %}{% endraw %}
+      </tbody>
+    </table>
+  </div>
+  <aside class="split-side">
+    <div class="panel-card">
+      <h3 class="panel-title"><svg class="icon"><use href="#i-eye"/></svg>最新记录速览</h3>
+{% raw %}      {% set imgf = fields | selectattr('type', 'equalto', 'image') | list %}
+      {% if rows %}
+      {% set r0 = rows[0] %}
+      {% if imgf and r0[imgf[0].name] %}
+      <img class="split-pic" src="/static/images/{{ r0[imgf[0].name] }}" alt="记录图片">
+      {% endif %}
+      <dl class="split-dl">
+        {% for f in fields %}{% if f.in_table %}
+        <div class="sd-row"><dt>{{ f.label }}</dt><dd>{{ r0[f.name] }}</dd></div>
+        {% endif %}{% endfor %}
+      </dl>
+      {% else %}
+      <p class="empty-tip">暂无数据</p>
+      {% endif %}
+{% endraw %}
+    </div>
+  </aside>
+</div>
+{% else %}
+<div class="table-card">
+  <table class="table-list" data-shot="table">
+    <thead>
+      <tr>
+        <th><input type="checkbox" id="check-all"></th>
+{% for f in m.fields_table %}        <th>{{ f.label }}</th>
+{% endfor %}        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+{% raw %}      {% for r in rows %}
+      <tr data-row='{{ r | tojson }}'>
+        <td><input type="checkbox" class="row-check" value="{{ r.id }}"></td>
+        {% for f in fields %}{% if f.in_table %}{% if f.type == 'enum' %}
+        <td><span class="tag tag-{{ (f.options.index(r[f.name]) if r[f.name] in f.options else 0) % 8 }}">{{ r[f.name] }}</span></td>
+        {% elif f.type == 'image' and r[f.name] %}
+        <td><img class="thumb" src="/static/images/{{ r[f.name] }}" alt="图片"></td>
+        {% else %}
+        <td>{{ r[f.name] }}</td>
+        {% endif %}{% endif %}{% endfor %}
+        <td>
+          <a class="link-btn act-view" data-shot="row-detail" href="{{ base_url }}/{{ r.id }}/detail"><svg class="icon"><use href="#i-eye"/></svg>{{ btn_detail }}</a>
+          <button class="link-btn act-edit" data-shot="row-edit" data-id="{{ r.id }}"><svg class="icon"><use href="#i-edit"/></svg>{{ btn_edit }}</button>
+          <button class="link-btn act-del" data-shot="row-delete" data-id="{{ r.id }}"><svg class="icon"><use href="#i-trash"/></svg>{{ btn_del }}</button>
+        </td>
+      </tr>
+      {% endfor %}
+      {% if not rows %}
+      <tr><td colspan="{{ fields | length + 2 }}" style="text-align:center;color:#86909c;padding:42px 0;">暂无数据</td></tr>
+      {% endif %}{% endraw %}
+    </tbody>
+  </table>
+{% endif %}
+{% if m.list_view != 'publish_form' %}{% raw %}  <div class="pager">
+    <span>共 {{ total }} 条 · 第 {{ page }}/{{ pages }} 页</span>
+    <div class="pages">
+      {% if page > 1 %}<a href="?page={{ page - 1 }}{% if kw %}&kw={{ kw }}{% endif %}{% if status %}&status={{ status }}{% endif %}">上一页</a>{% endif %}
+      <span class="cur">{{ page }}</span>
+      {% if page < pages %}<a href="?page={{ page + 1 }}{% if kw %}&kw={{ kw }}{% endif %}{% if status %}&status={{ status }}{% endif %}">下一页</a>{% endif %}
+    </div>
+  </div>
+{% endraw %}{% endif %}
+{% if m.list_view != 'publish_form' %}</div>{% endif %}
+<div class="modal" id="edit-modal" data-shot="edit-modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span class="modal-title" id="modal-title">编辑</span>
+      <button class="modal-close" data-close="edit-modal" type="button"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <form id="edit-form" class="form-grid">
+{% for f in m.fields_form %}        <div class="form-item{% if f.type == 'text' %} full{% endif %}">
+          <span class="label">{{ f.label }}{% if f.required %}<span class="req">*</span>{% endif %}</span>
+{% if f.type == 'enum' %}
+          <select name="{{ f.name }}">
+            {% for opt in f.options %}
+            <option value="{{ opt }}">{{ opt }}</option>
+            {% endfor %}
+          </select>
+{% elif f.type == 'text' %}
+          <textarea name="{{ f.name }}" rows="3"></textarea>
+{% else %}
+          <input type="{{ 'number' if f.type == 'number' else ('date' if f.type == 'date' else 'text') }}" name="{{ f.name }}">
+{% endif %}
+        </div>
+{% endfor %}
+        <div class="form-item full" style="display:none;"><input type="hidden" name="id"></div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-plain" data-close="edit-modal" type="button">取消</button>
+      <button class="btn btn-primary" id="save-btn" type="button">保存</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="del-modal" data-shot="del-modal">
+  <div class="modal-card" style="width:400px;">
+    <div class="modal-head">
+      <span class="modal-title">操作确认</span>
+      <button class="modal-close" data-close="del-modal" type="button"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <p id="del-msg">确认删除该条记录？删除后不可恢复。</p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-plain" data-close="del-modal" type="button">取消</button>
+      <button class="btn btn-danger-plain" id="confirm-del" type="button">删除</button>
+    </div>
+  </div>
+</div>
+<div class="toast-wrap" id="toast-wrap"></div>
+<script src="/static/js/app.js"></script>
+{% raw %}{% endblock %}{% endraw %}

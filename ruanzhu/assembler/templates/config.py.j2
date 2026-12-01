@@ -1,0 +1,27 @@
+"""运行配置。数据库与密钥均落在项目 data 目录，便于整目录迁移。"""
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
+
+DB_PATH = DATA_DIR / "app.db"
+SEED_FILE = DATA_DIR / "seed_data.json"
+
+# 会话密钥（部署时建议替换并从环境变量读取）
+SECRET_KEY = os.environ.get("APP_SECRET_KEY", "{{ bp.package_name }}-{{ bp.seed }}-secret")
+
+# 默认管理员账户（首次部署后请及时修改密码）
+LOGIN_USER = "{{ bp.login.username }}"
+LOGIN_PASS = "{{ bp.login.password }}"
+
+# 分页
+PAGE_SIZE = {{ per_page }}
+
+# 图表配色序列（环形图 / 分布图统一取色，避免散落硬编码）
+CHART_COLORS = [
+    "{{ theme.palette.primary }}",
+    "{{ theme.palette.accent }}",
+    "#3a7d5c", "#a1567d", "#7d6a3a", "#5a6a9d", "#a15a4a", "#4a9d93",
+]

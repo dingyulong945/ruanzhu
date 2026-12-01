@@ -1,0 +1,62 @@
+"""{{ m.name }} 数据访问（查询构造器风格）。"""
+import config
+from {{ db_import }} import get_conn, Query
+
+
+class {{ m.names.cls }}:
+
+    def __init__(self, conn=None):
+        self.conn = conn or get_conn()
+
+    def _base(self, kw, status):
+        q = Query(self.conn).table("{{ m.names.table }}")
+        if kw:
+            q.like("{{ m.field_search.name if m.field_search else 'id' }}", kw)
+{% if m.field_enum_search %}
+        if status:
+            q.where("{{ m.field_enum_search.name }} = ?", status)
+{% endif %}
+        return q
+
+    def query(self, kw="", status="", page=1, per_page=None):
+        per_page = per_page or config.PAGE_SIZE
+        total = self._base(kw, status).count()
+        rows = (
+            self._base(kw, status)
+            .order_by("id", "DESC")
+            .limit(per_page)
+            .offset((page - 1) * per_page)
+            .fetch()
+        )
+        return rows, total
+
+    def find(self, rid):
+        return (
+            Query(self.conn).table("{{ m.names.table }}")
+            .where("id = ?", rid).first()
+        )
+
+    def insert(self, data):
+        cols = ", ".join(data.keys())
+        marks = ", ".join("?" for _ in data)
+        cur = self.conn.execute(
+            "INSERT INTO {{ m.names.table }} ({}) VALUES ({})".format(cols, marks),
+            list(data.values()),
+        )
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update(self, rid, data):
+        sets = ", ".join(k + " = ?" for k in data)
+        self.conn.execute(
+            "UPDATE {{ m.names.table }} SET {} WHERE id = ?".format(sets),
+            list(data.values()) + [rid],
+        )
+        self.conn.commit()
+
+    def delete(self, rid):
+        self.conn.execute("DELETE FROM {{ m.names.table }} WHERE id = ?", (rid,))
+        self.conn.commit()
+
+    def all_rows(self, kw="", status=""):
+        return self._base(kw, status).order_by("id", "DESC").fetch()

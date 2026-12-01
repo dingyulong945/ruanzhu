@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+{% raw %}  <title>登录 - {{ app_title }}</title>{% endraw %}
+{% if theme.style.get('vendor_file') %}  <link rel="stylesheet" href="/static/vendor/{{ theme.style.vendor_file }}">
+{% endif %}  <link rel="stylesheet" href="/static/css/admin.css">
+</head>
+{% if theme.login_variant == 'split' %}
+<body class="login-split">
+  <div class="login-hero">
+    <div class="hero-logo"></div>
+{% raw %}    <h1>{{ app_title }}</h1>{% endraw %}
+    <p class="hero-sub">{{ bp.industry_label }}业务管理平台</p>
+    <p class="hero-meta">建议使用 Chrome / Edge 浏览器访问 · 分辨率 1366×768 及以上</p>
+  </div>
+  <div class="login-panel">
+    <div class="login-head">
+      <div class="login-logo"></div>
+{% raw %}      <h1>{{ app_title }}</h1>{% endraw %}
+      <p class="login-sub">账号登录</p>
+    </div>
+{% raw %}    {% if error %}
+    <div class="login-error">{{ error }}</div>
+    {% endif %}{% endraw %}
+    <form method="post" action="/login" class="login-form" data-shot="login">
+      <div class="field">
+        <label for="username">用户名</label>
+        <input id="username" name="username" type="text" autocomplete="username" placeholder="请输入用户名" required>
+      </div>
+      <div class="field">
+        <label for="password">密码</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
+      </div>
+      <button type="submit" class="btn-login">{{ bp.ui.login_btn }}</button>
+    </form>
+  </div>
+</body>
+{% else %}
+<body class="login-body">
+  <div class="login-panel">
+    <div class="login-head">
+      <div class="login-logo"></div>
+{% raw %}      <h1>{{ app_title }}</h1>{% endraw %}
+      <p class="login-sub">{{ bp.industry_label }}</p>
+    </div>
+{% raw %}    {% if error %}
+    <div class="login-error">{{ error }}</div>
+    {% endif %}{% endraw %}
+    <form method="post" action="/login" class="login-form" data-shot="login">
+      <div class="field">
+        <label for="username">用户名</label>
+        <input id="username" name="username" type="text" autocomplete="username" placeholder="请输入用户名" required>
+      </div>
+      <div class="field">
+        <label for="password">密码</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
+      </div>
+      <button type="submit" class="btn-login">{{ bp.ui.login_btn }}</button>
+    </form>
+  </div>
+</body>
+{% endif %}
+</html>

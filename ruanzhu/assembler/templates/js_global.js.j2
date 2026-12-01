@@ -1,0 +1,170 @@
+/* {{ bp.software_name }} 前端交互（全局函数风格） */
+
+function toast(msg, ok) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (ok === false ? ' toast-err' : '');
+  clearTimeout(el._timer);
+  el._timer = setTimeout(function () { el.className = 'toast'; }, 2200);
+}
+
+function openModal(id) {
+  document.getElementById(id).classList.add('show');
+}
+
+function closeModal(el) {
+  el.closest('.modal').classList.remove('show');
+}
+
+function resetForm(form) {
+  form.reset();
+  var selects = form.querySelectorAll('select');
+  for (var i = 0; i < selects.length; i++) selects[i].selectedIndex = 0;
+}
+
+function checkForm(form) {
+  /* 提交前校验：必填、数字、日期格式 */
+  var inputs = form.querySelectorAll('input, select, textarea');
+  for (var i = 0; i < inputs.length; i++) {
+    var el = inputs[i];
+    var label = el.closest('.form-row') ? el.closest('.form-row').querySelector('label') : null;
+    var name = label ? label.textContent.replace('*', '').trim() : (el.name || '该项');
+    if (el.required && !el.value.trim()) {
+      toast('请填写' + name, false);
+      el.focus();
+      return false;
+    }
+    if (el.type === 'number' && el.value && isNaN(parseFloat(el.value))) {
+      toast(name + '必须是数字', false);
+      el.focus();
+      return false;
+    }
+    if (el.type === 'date' && el.value && !/^\d{4}-\d{2}-\d{2}$/.test(el.value)) {
+      toast(name + '格式应为 YYYY-MM-DD', false);
+      el.focus();
+      return false;
+    }
+  }
+  return true;
+}
+
+function {{ js.submit }}(form, action, title) {
+  form.action = action;
+  document.getElementById('modal-title').textContent = title;
+  openModal('edit-modal');
+}
+
+function openCreate() {
+  var form = document.getElementById('edit-form');
+  resetForm(form);
+  var route = document.getElementById('page-data').dataset.route;
+  var title = document.getElementById('add-btn').textContent;
+  {{ js.submit }}(form, route + '/create', title);
+}
+
+function openEdit(btn) {
+  var row = btn.closest('[data-row]');
+  var data = JSON.parse(row.dataset.row);
+  var form = document.getElementById('edit-form');
+  resetForm(form);
+  for (var key in data) {
+    var input = form.querySelector('[name="' + key + '"]');
+    if (input) input.value = data[key];
+  }
+  var route = document.getElementById('page-data').dataset.route;
+  {{ js.submit }}(form, route + '/' + data.id + '/update', '编辑');
+}
+
+function askDelete(btn) {
+  var id = btn.dataset.id;
+  var confirmBtn = document.getElementById('del-confirm');
+  confirmBtn.dataset.target = id;
+  openModal('del-modal');
+}
+
+function doDelete() {
+  var confirmBtn = document.getElementById('del-confirm');
+  var id = confirmBtn.dataset.target;
+  var route = document.getElementById('page-data').dataset.route;
+  var wrapped = document.getElementById('page-data').dataset.wrapped === '1';
+  fetch(route + '/' + id + '/delete', { method: 'POST' })
+    .then(function (res) { return res.json(); })
+    .then(function (res) {
+      var ok = wrapped ? res.code === 0 : res.ok;
+      if (ok) {
+        closeModal(confirmBtn);
+        toast('删除成功');
+        setTimeout(function () { window.location.reload(); }, 400);
+      } else {
+        toast(res.msg || '删除失败', false);
+      }
+    })
+    .catch(function () { toast('网络异常，请重试', false); });
+}
+
+function {{ js.fetch }}() {
+  // 检索由表单原生提交，这里只做输入兜底
+  var kw = document.getElementById('kw');
+  return kw ? kw.value.trim() : '';
+}
+
+function toggleAll(master) {
+  document.querySelectorAll('.row-check').forEach(function (c) { c.checked = master.checked; });
+}
+
+function batchRemove() {
+  var checked = document.querySelectorAll('.row-check:checked');
+  if (!checked.length) { toast('请先勾选要删除的记录', false); return; }
+  if (!window.confirm('确认删除选中的 ' + checked.length + ' 条记录？')) return;
+  var ids = Array.from(checked).map(function (c) { return c.value; });
+  var route = document.getElementById('page-data').dataset.route;
+  fetch(route + '/batch-delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: ids })
+  })
+    .then(function (res) { return res.json(); })
+    .then(function (res) {
+      if (res.ok) {
+        toast('已删除 ' + res.removed + ' 条记录');
+        setTimeout(function () { window.location.reload(); }, 400);
+      } else {
+        toast(res.msg || '删除失败', false);
+      }
+    })
+    .catch(function () { toast('网络异常，请重试', false); });
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  var addBtn = document.getElementById('add-btn');
+  if (addBtn) addBtn.onclick = openCreate;
+
+  var exportBtn = document.getElementById('export-btn');
+  if (exportBtn) exportBtn.onclick = function () {
+    toast('正在导出，请稍候');
+    window.location.href = exportBtn.dataset.url;
+  };
+
+  var closeBtns = document.querySelectorAll('[data-close]');
+  for (var i = 0; i < closeBtns.length; i++) {
+    closeBtns[i].onclick = function () { closeModal(this); };
+  }
+
+  var confirmBtn = document.getElementById('del-confirm');
+  if (confirmBtn) confirmBtn.onclick = doDelete;
+
+  var batchBtn = document.getElementById('batch-btn');
+  if (batchBtn) batchBtn.onclick = batchRemove;
+
+  var editForm = document.getElementById('edit-form');
+  if (editForm) editForm.addEventListener('submit', function (e) {
+    if (!checkForm(editForm)) e.preventDefault();
+  });
+
+  document.querySelectorAll('.act-edit').forEach(function (b) { b.onclick = function () { openEdit(b); }; });
+  document.querySelectorAll('.act-del').forEach(function (b) { b.onclick = function () { askDelete(b); }; });
+
+  if (document.getElementById('saved-flag').textContent) toast('保存成功');
+  var errMsg = document.getElementById('err-flag').textContent;
+  if (errMsg) toast(errMsg, false);
+});

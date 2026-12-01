@@ -1,0 +1,29 @@
+{% raw %}{% extends "base.html" %}{% endraw %}
+{% raw %}{% block page_title %}{% endraw %}{{ m.name }}详情{% raw %}{% endblock %}{% endraw %}
+{% raw %}{% block content %}{% endraw %}
+<div class="page-head">
+  <h2 class="page-title">{{ m.name }}详情 <small style="color:#86909c;font-weight:400;">#{% raw %}{{ rid }}{% endraw %}</small></h2>
+  <div class="actions">
+    <a class="btn btn-plain" href="{{ m.route }}">&laquo; 返回列表</a>
+  </div>
+</div>
+
+<div class="detail-page" data-shot="detail">
+  <div class="detail-head">
+    <h2>{{ m.name }}信息</h2>
+  </div>
+  <div class="detail-grid">
+{% for f in m.fields %}{% if f.type == 'image' %}
+    <div class="detail-item detail-thumb">
+      <div class="detail-label">{{ f.label }}</div>
+      <img class="full-img" src="/static/images/{% raw %}{{ row.{% endraw %}{{ f.name }}{% raw %} or 'p01.jpg' }}{% endraw %}" alt="{{ f.label }}">
+    </div>
+{% else %}
+    <div class="detail-item">
+      <div class="detail-label">{{ f.label }}</div>
+      <div class="detail-val">{% raw %}{{ row.{% endraw %}{{ f.name }}{% raw %} or '—' }}{% endraw %}</div>
+    </div>
+{% endif %}
+{% endfor %}  </div>
+</div>
+{% raw %}{% endblock %}{% endraw %}

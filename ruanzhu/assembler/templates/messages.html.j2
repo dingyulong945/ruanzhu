@@ -1,0 +1,55 @@
+{% raw %}{% extends "base.html" %}{% endraw %}
+{% raw %}{% block page_title %}消息中心{% endblock %}{% endraw %}
+{% raw %}{% block content %}{% endraw %}
+<div class="page-head">
+  <h2 class="page-title">消息中心</h2>
+</div>
+{% raw %}
+<div class="stat-strip">
+  <div class="stat-cell">
+    <div class="stat-num">{{ notices | map(attribute='count') | sum }}</div>
+    <div class="stat-desc">待处理业务事项</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-num">{{ notices | length }}</div>
+    <div class="stat-desc">待办提醒条目</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-num">{{ system_msgs | length }}</div>
+    <div class="stat-desc">系统公告</div>
+  </div>
+</div>
+
+<div class="panel-card">
+  <h3 class="panel-title"><svg class="icon"><use href="#i-bell"/></svg>待办提醒</h3>
+  {% if notices %}
+  {% for n in notices %}
+  <div class="msg-item">
+    <div class="msg-badge"><svg class="icon"><use href="#i-clock"/></svg></div>
+    <div class="msg-body">
+      <div class="msg-title">{{ n.module }} · {{ n.label }}</div>
+      <div class="msg-desc">当前有 {{ n.count }} 条记录处于「{{ n.label }}」状态，请及时跟进处理。</div>
+    </div>
+    <span class="msg-time">刚刚</span>
+  </div>
+  {% endfor %}
+  {% else %}
+  <p style="color: var(--muted); font-size: 13px; padding: 12px 0;">暂无待处理事项，各业务状态运转正常。</p>
+  {% endif %}
+</div>
+
+<div class="panel-card">
+  <h3 class="panel-title"><svg class="icon"><use href="#i-file"/></svg>系统公告</h3>
+  {% for m in system_msgs %}
+  <div class="msg-item">
+    <div class="msg-badge"><svg class="icon"><use href="#i-report"/></svg></div>
+    <div class="msg-body">
+      <div class="msg-title">{{ m.title }}</div>
+      <div class="msg-desc">{{ m.desc }}</div>
+    </div>
+    <span class="msg-time">{{ m.time }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endraw %}
+{% raw %}{% endblock %}{% endraw %}

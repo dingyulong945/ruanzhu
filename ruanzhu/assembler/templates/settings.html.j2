@@ -1,0 +1,88 @@
+{% raw %}{% extends "base.html" %}{% endraw %}
+{% raw %}{% block page_title %}系统设置{% endblock %}{% endraw %}
+{% raw %}{% block content %}{% endraw %}
+<div class="page-head">
+  <h2 class="page-title">系统设置</h2>
+  <div class="actions">
+    <button class="btn btn-primary" id="save-settings"><svg class="icon"><use href="#i-edit"/></svg>保存设置</button>
+  </div>
+</div>
+<div class="panel-card">
+  <h3 class="panel-title"><svg class="icon"><use href="#i-cogs"/></svg>基础设置</h3>
+  <div class="setting-row">
+    <div class="setting-info">
+      <div class="s-name">站点名称</div>
+      <div class="s-desc">显示在浏览器标题与侧边栏品牌区</div>
+    </div>
+    <div class="setting-ctrl"><input type="text" value="{% raw %}{{ app_title }}{% endraw %}"></div>
+  </div>
+  <div class="setting-row">
+    <div class="setting-info">
+      <div class="s-name">界面主题</div>
+      <div class="s-desc">也可通过顶栏色板圆点快速切换，本设置随浏览器本地保存</div>
+    </div>
+    <div class="setting-ctrl">
+      <select id="set-theme">
+        {% raw %}
+        {% for t in themes %}
+        <option value="{{ t.name }}"{% if t.name == theme_default %} selected{% endif %}>{{ {'blue': '商务蓝', 'green': '翡翠绿', 'brown': '沉稳棕', 'violet': '典雅紫', 'teal': '青碧', 'slate': '石灰蓝', 'wine': '酒红', 'amber': '琥珀金', 'midnight': '暗夜模式'}.get(t.name, t.name) }}</option>
+        {% endfor %}
+        {% endraw %}
+      </select>
+    </div>
+  </div>
+  <div class="setting-row">
+    <div class="setting-info">
+      <div class="s-name">列表每页条数</div>
+      <div class="s-desc">各业务模块列表页的默认分页大小</div>
+    </div>
+    <div class="setting-ctrl">
+      <select>
+        <option>8</option>
+        <option selected>10</option>
+        <option>12</option>
+      </select>
+    </div>
+  </div>
+</div>
+<div class="panel-card">
+  <h3 class="panel-title"><svg class="icon"><use href="#i-shield"/></svg>安全设置</h3>
+  <div class="setting-row">
+    <div class="setting-info">
+      <div class="s-name">登录密码</div>
+      <div class="s-desc">定期修改密码可降低账号被盗风险</div>
+    </div>
+    <div class="setting-ctrl"><input type="password" placeholder="输入新密码"></div>
+  </div>
+  <div class="setting-row">
+    <div class="setting-info">
+      <div class="s-name">敏感操作二次确认</div>
+      <div class="s-desc">删除、批量操作前弹出确认对话框</div>
+    </div>
+    <div class="setting-ctrl">
+      <select>
+        <option selected>开启</option>
+        <option>关闭</option>
+      </select>
+    </div>
+  </div>
+</div>
+<div class="toast-wrap" id="toast-wrap"></div>
+<script>
+  // 设置保存（演示环境仅本地提示）
+  document.getElementById('save-settings').addEventListener('click', function () {
+    var wrap = document.getElementById('toast-wrap');
+    var msg = document.createElement('div');
+    msg.className = 'toast-msg';
+    msg.textContent = '设置已保存，部分选项刷新后生效。';
+    wrap.appendChild(msg);
+    setTimeout(function () { msg.remove(); }, 2400);
+  });
+  // 主题下拉与顶栏圆点联动
+  document.getElementById('set-theme').addEventListener('change', function (e) {
+    var name = e.target.value;
+    var dot = document.querySelector('.theme-dots .tdot[data-theme="' + name + '"]');
+    if (dot) { dot.click(); }
+  });
+</script>
+{% raw %}{% endblock %}{% endraw %}

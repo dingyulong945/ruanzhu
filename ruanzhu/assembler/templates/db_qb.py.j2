@@ -1,0 +1,92 @@
+"""数据库基础层：连接管理 + 轻量查询构造器。"""
+import sqlite3
+from pathlib import Path
+
+import config
+
+
+def get_conn():
+    conn = sqlite3.connect(config.DB_PATH, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_db(force=False):
+    """首次运行建表；force 时重建并重灌演示数据。"""
+    fresh = not Path(config.DB_PATH).exists()
+    schema = Path(config.__file__).resolve().parent / "schema.sql"
+    conn = get_conn()
+    conn.executescript(schema.read_text(encoding="utf-8"))
+    conn.commit()
+    conn.execute(
+        "INSERT OR IGNORE INTO users (username, password, display_name) VALUES (?, ?, ?)",
+        (config.LOGIN_USER, config.LOGIN_PASS, "系统管理员"),
+    )
+    conn.commit()
+    conn.close()
+    if force or fresh:
+        import seed
+        seed.reset_all()
+
+
+class Query:
+    """链式查询构造器：Query(conn).table('x').where(...).order_by(...).fetch()"""
+
+    def __init__(self, conn):
+        self.conn = conn
+        self._table = ""
+        self._wheres = []
+        self._params = []
+        self._order = ""
+        self._limit = None
+        self._offset = 0
+
+    def table(self, name):
+        self._table = name
+        return self
+
+    def where(self, cond, value=None):
+        self._wheres.append(cond)
+        if value is not None:
+            self._params.append(value)
+        return self
+
+    def like(self, col, kw):
+        if kw:
+            self._wheres.append(f"{col} LIKE ?")
+            self._params.append(f"%{kw}%")
+        return self
+
+    def order_by(self, col, direction="ASC"):
+        self._order = f" ORDER BY {col} {direction}"
+        return self
+
+    def limit(self, n):
+        self._limit = n
+        return self
+
+    def offset(self, n):
+        self._offset = n
+        return self
+
+    def _build(self, select_body):
+        sql = f"{select_body} FROM {self._table}"
+        if self._wheres:
+            sql += " WHERE " + " AND ".join(self._wheres)
+        sql += self._order
+        if self._limit is not None:
+            sql += f" LIMIT {self._limit} OFFSET {self._offset}"
+        return sql, list(self._params)
+
+    def fetch(self):
+        sql, params = self._build("SELECT *")
+        return self.conn.execute(sql, params).fetchall()
+
+    def count(self):
+        sql, params = self._build("SELECT COUNT(*)")
+        return self.conn.execute(sql, params).fetchone()[0]
+
+    def first(self):
+        rows = self.limit(1).fetch()
+        return rows[0] if rows else None

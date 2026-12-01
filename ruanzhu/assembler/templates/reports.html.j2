@@ -1,0 +1,102 @@
+{% raw %}{% extends "base.html" %}{% endraw %}
+{% raw %}{% block page_title %}报表中心{% endblock %}{% endraw %}
+{% raw %}{% block content %}{% endraw %}
+<div class="page-head">
+  <h2 class="page-title">报表中心</h2>
+  <div class="actions">
+    <button class="btn btn-plain" onclick="window.print()"><svg class="icon"><use href="#i-download"/></svg>打印报表</button>
+  </div>
+</div>
+{% raw %}
+<div class="stat-strip" data-shot="stats">
+  <div class="stat-cell">
+    <div class="stat-num">{{ total }}</div>
+    <div class="stat-desc">业务记录总数</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-num">{{ counts | length }}</div>
+    <div class="stat-desc">覆盖业务模块</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-num">{{ dists | length }}</div>
+    <div class="stat-desc">枚举分布报表</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-num">{{ trend | length }}</div>
+    <div class="stat-desc">趋势月份数</div>
+  </div>
+</div>
+
+<div class="tabs" id="report-tabs">
+  <button class="tab-btn on" data-tab="tab-overview" type="button">模块数据量分布</button>
+  <button class="tab-btn" data-tab="tab-trend" type="button">近 6 个月业务量趋势</button>
+  <button class="tab-btn" data-tab="tab-dists" type="button">枚举字段分布</button>
+</div>
+
+<div class="tab-pane on" id="tab-overview">
+  <div class="panel-card">
+    <h3 class="panel-title"><svg class="icon"><use href="#i-report"/></svg>各模块数据量分布</h3>
+    {% set maxc = counts | map(attribute='count') | max if counts else 1 %}
+    {% for c in counts %}
+    <div class="module-count-row">
+      <span class="mc-name">{{ c.name }}</span>
+      <div class="mc-bar-track"><div class="mc-bar" style="width: {{ (c.count / maxc * 100) | round(0) if maxc else 0 }}%"></div></div>
+      <span class="mc-num">{{ c.count }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="tab-pane" id="tab-trend">
+  {% if trend %}
+  <div class="panel-card">
+    <h3 class="panel-title"><svg class="icon"><use href="#i-chart"/></svg>近 6 个月业务量趋势</h3>
+    <div class="bars">
+      {% set maxv = trend | map(attribute='value') | max if trend else 1 %}
+      {% for p in trend %}
+      <div class="bar-item" title="{{ p.label }}: {{ p.value }}">
+        <div class="bar" style="height: {{ (p.value / maxv * 100) | round(0) if maxv else 0 }}%"></div>
+        <div class="bar-label">{{ p.label }}</div>
+        <div class="bar-value">{{ p.value }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="tab-pane" id="tab-dists">
+  {% for d in dists %}
+  <div class="panel-card">
+    <h3 class="panel-title"><svg class="icon"><use href="#i-layers"/></svg>{{ d.title }}</h3>
+    <div class="hbars">
+      {% set maxv = d.points | map(attribute='value') | max if d.points else 1 %}
+      {% for p in d.points %}
+      <div class="hbar-item" title="{{ p.label }}: {{ p.value }}">
+        <span class="hbar-label">{{ p.label }}</span>
+        <div class="hbar-track"><div class="hbar-fill" style="width: {{ (p.value / maxv * 100) | round(0) if maxv else 0 }}%"></div></div>
+        <span class="hbar-value">{{ p.value }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<script>
+  // 报表标签页切换：点击页签展示对应报表面板
+  (function () {
+    var tabs = document.querySelectorAll('#report-tabs .tab-btn');
+    tabs.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        tabs.forEach(function (b) { b.classList.remove('on'); });
+        document.querySelectorAll('.tab-pane').forEach(function (p) { p.classList.remove('on'); });
+        btn.classList.add('on');
+        var pane = document.getElementById(btn.getAttribute('data-tab'));
+        if (pane) pane.classList.add('on');
+      });
+    });
+  })();
+</script>
+{% endraw %}
+{% raw %}{% endblock %}{% endraw %}

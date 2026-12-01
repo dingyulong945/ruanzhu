@@ -1,0 +1,131 @@
+{% macro routes(m, target, prefix, wrapped) %}
+@{{ target }}.route("{{ m.route }}")
+@login_required
+def {{ m.names.list }}():
+    kw = (request.args.get("kw") or "").strip()
+    status = request.args.get("status") or ""
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
+    rows, total = repo_{{ m.id }}.query(kw=kw, status=status, page=page)
+    rows = [dict(r) for r in rows]
+    pages = utils.calc_pages(total, config.PAGE_SIZE)
+    static_dir = os.path.join(os.path.dirname(os.path.abspath(config.__file__)), "static", "images")
+    images = sorted(f for f in os.listdir(static_dir) if f.lower().endswith((".jpg", ".png")))
+
+    # 核心业务指标条：按首个枚举字段统计当前模块数据分布
+    stat_field = next((f for f in model_{{ m.id }}.fields()
+                       if f.get("type") == "enum" and f.get("options")), None)
+    stats = None
+    if stat_field:
+        _all = repo_{{ m.id }}.all_rows()
+        _palette = ["#2c5f8a", "#3a7d5c", "#b26a00", "#7c3aad", "#0e7490", "#c03540", "#4e5969", "#8a6d2f"]
+        _items = []
+        for _i, _opt in enumerate(stat_field["options"][:4]):
+            _items.append({
+                "label": _opt,
+                "count": sum(1 for r in _all if r[stat_field["name"]] == _opt),
+                "color": _palette[_i % len(_palette)],
+            })
+        stats = {"label": stat_field["label"], "total": len(_all), "items": _items}
+
+    return render_template(
+        "{{ m.id }}/list.html",
+        rows=rows, kw=kw, status=status, page=page, pages=pages, total=total,
+        per_page=config.PAGE_SIZE,
+        fields=model_{{ m.id }}.fields(), mod=blueprint_data.MODULES["{{ m.id }}"],
+        images=images, saved=request.args.get("saved"), err=request.args.get("err"),
+        stats=stats, active_mod="{{ m.id }}", base_url="{{ m.route }}",
+        btn_detail="{{ m.btn_detail }}", btn_edit="{{ m.btn_edit }}", btn_del="{{ m.btn_del }}",
+        page_title="{{ m.name }}管理",
+    )
+
+
+@{{ target }}.route("{{ m.route }}/create", methods=["POST"])
+@login_required
+def {{ m.names.create }}():
+    data = model_{{ m.id }}.from_form(request.form)
+    errors, cleaned = model_{{ m.id }}.validate(data)
+    if errors:
+        msg = "；".join(errors.values())
+        return redirect(url_for({{ prefix }}{{ m.names.list }}", err=msg))
+    repo_{{ m.id }}.insert(cleaned)
+    return redirect(url_for({{ prefix }}{{ m.names.list }}", saved=1))
+
+
+@{{ target }}.route("{{ m.route }}/<int:rid>/update", methods=["POST"])
+@login_required
+def {{ m.names.update }}(rid):
+    if not repo_{{ m.id }}.find(rid):
+        return redirect(url_for({{ prefix }}{{ m.names.list }}", err="记录不存在"))
+    data = model_{{ m.id }}.from_form(request.form)
+    errors, cleaned = model_{{ m.id }}.validate(data)
+    if errors:
+        msg = "；".join(errors.values())
+        return redirect(url_for({{ prefix }}{{ m.names.list }}", err=msg))
+    repo_{{ m.id }}.update(rid, cleaned)
+    return redirect(url_for({{ prefix }}{{ m.names.list }}", saved=1))
+
+
+@{{ target }}.route("{{ m.route }}/<int:rid>/delete", methods=["POST"])
+@login_required
+def {{ m.names.delete }}(rid):
+    if not repo_{{ m.id }}.find(rid):
+{% if wrapped %}
+        return jsonify({"code": 1, "msg": "记录不存在", "data": None}), 404
+    repo_{{ m.id }}.delete(rid)
+    return jsonify({"code": 0, "msg": "删除成功", "data": {"id": rid}})
+{% else %}
+        return jsonify({"ok": False, "msg": "记录不存在"}), 404
+    repo_{{ m.id }}.delete(rid)
+    return jsonify({"ok": True, "msg": "删除成功", "id": rid})
+{% endif %}
+
+
+@{{ target }}.route("{{ m.route }}/<int:rid>/detail")
+@login_required
+def {{ m.names.detail }}(rid):
+    row = repo_{{ m.id }}.find(rid)
+    if not row:
+        abort(404)
+    return render_template(
+        "{{ m.id }}/detail_page.html",
+        row=dict(row), fields=model_{{ m.id }}.fields(),
+        mod=blueprint_data.MODULES["{{ m.id }}"], rid=rid,
+        active_mod="{{ m.id }}", page_title="{{ m.name }}详情",
+    )
+
+
+@{{ target }}.route("{{ m.route }}/batch-delete", methods=["POST"])
+@login_required
+def {{ m.names.batch }}():
+    ids = request.form.getlist("ids[]")
+    if not ids:
+        ids = (request.get_json(silent=True) or {}).get("ids", [])
+    removed = 0
+    for rid in ids:
+        try:
+            rid = int(rid)
+        except (TypeError, ValueError):
+            continue
+        if repo_{{ m.id }}.delete(rid):
+            removed += 1
+{% if wrapped %}
+    return jsonify({"ok": True, "removed": removed})
+{% else %}
+    return redirect(url_for({{ prefix }}{{ m.names.list }}"))
+{% endif %}
+
+
+@{{ target }}.route("{{ m.route }}/export")
+@login_required
+def {{ m.names.export }}():
+    kw = (request.args.get("kw") or "").strip()
+    status = request.args.get("status") or ""
+    rows = repo_{{ m.id }}.all_rows(kw=kw, status=status)
+    records = [[row[f["name"]] for f in model_{{ m.id }}.fields()] for row in rows]
+    header = ["编号"] + [f["label"] for f in model_{{ m.id }}.fields()]
+    filename = "{{ m.id }}_{}.csv".format(date.today().strftime("%Y%m%d"))
+    return utils.csv_response(records, header, filename)
+{% endmacro %}

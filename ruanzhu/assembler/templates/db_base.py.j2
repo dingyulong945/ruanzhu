@@ -1,0 +1,101 @@
+"""数据库访问基础层：连接管理、建表。"""
+import sqlite3
+from pathlib import Path
+
+import config
+
+{% if v.dal == 'repository' %}
+class BaseRepository:
+    """通用表仓储：子类声明表名与可检索列即可获得 CRUD 能力。"""
+
+    table = ""
+    searchable = []
+    status_col = ""  # 可选的状态过滤列
+    order_by = "id DESC"
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def _where(self, kw, status):
+        clauses, params = [], []
+        for col in self.searchable:
+            if kw:
+                clauses.append(f"{col} LIKE ?")
+                params.append(f"%{kw}%")
+                break
+        if status and self.status_col:
+            clauses.append(f"{self.status_col} = ?")
+            params.append(status)
+        return " AND ".join(clauses), params
+
+    def query(self, kw="", status="", page=1, per_page=None):
+        per_page = per_page or config.PAGE_SIZE
+        where, params = self._where(kw, status)
+        base = f"FROM {self.table}"
+        if where:
+            base += f" WHERE {where}"
+        total = self.conn.execute(f"SELECT COUNT(*) {base}", params).fetchone()[0]
+        rows = self.conn.execute(
+            f"SELECT * {base} ORDER BY {self.order_by} LIMIT ? OFFSET ?",
+            params + [per_page, (page - 1) * per_page],
+        ).fetchall()
+        return rows, total
+
+    def find(self, rid):
+        return self.conn.execute(
+            f"SELECT * FROM {self.table} WHERE id = ?", (rid,)
+        ).fetchone()
+
+    def insert(self, data):
+        cols = ", ".join(data.keys())
+        marks = ", ".join("?" for _ in data)
+        cur = self.conn.execute(
+            f"INSERT INTO {self.table} ({cols}) VALUES ({marks})", list(data.values())
+        )
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update(self, rid, data):
+        sets = ", ".join(f"{k} = ?" for k in data)
+        self.conn.execute(
+            f"UPDATE {self.table} SET {sets} WHERE id = ?", list(data.values()) + [rid]
+        )
+        self.conn.commit()
+
+    def delete(self, rid):
+        self.conn.execute(f"DELETE FROM {self.table} WHERE id = ?", (rid,))
+        self.conn.commit()
+
+    def all_rows(self, kw="", status=""):
+        where, params = self._where(kw, status)
+        sql = f"SELECT * FROM {self.table}"
+        if where:
+            sql += f" WHERE {where}"
+        sql += f" ORDER BY {self.order_by}"
+        return self.conn.execute(sql, params).fetchall()
+
+{% endif %}
+def get_conn():
+    conn = sqlite3.connect(config.DB_PATH, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_db(force=False):
+    """首次运行建表并装载演示数据；--reset 时重建。"""
+    fresh = not Path(config.DB_PATH).exists()
+    schema = Path(config.__file__).resolve().parent / "schema.sql"
+    conn = get_conn()
+    conn.executescript(schema.read_text(encoding="utf-8"))
+    conn.commit()
+    # 演示账户
+    conn.execute(
+        "INSERT OR IGNORE INTO users (username, password, display_name) VALUES (?, ?, ?)",
+        (config.LOGIN_USER, config.LOGIN_PASS, "系统管理员"),
+    )
+    conn.commit()
+    conn.close()
+    if force or fresh:
+        import seed
+        seed.reset_all()

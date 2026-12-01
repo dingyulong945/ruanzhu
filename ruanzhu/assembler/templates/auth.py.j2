@@ -1,0 +1,84 @@
+"""登录鉴权：会话校验、密码哈希比对、登录失败保护与登录/登出路由。"""
+import hashlib
+import time
+from functools import wraps
+
+from flask import Blueprint, redirect, request, render_template, session, url_for
+
+import config
+
+auth_bp = Blueprint("auth", __name__)
+
+# 连续失败达到阈值后锁定一段时间（内存计数，重启即清零）
+_fail_counter = {}
+_FAIL_LIMIT = 5
+_LOCK_SECONDS = 60
+
+
+def _hash(text, salt):
+    """SHA-256 加盐摘要，演示环境够用且不引第三方依赖。"""
+    return hashlib.sha256((salt + "|" + text).encode("utf-8")).hexdigest()
+
+
+def _check_login(username, password):
+    """用户名口令校验，口令以加盐哈希比对，不落明文。"""
+    if username != config.LOGIN_USER:
+        return False
+    expected = _hash(config.LOGIN_PASS, username)
+    return _hash(password, username) == expected
+
+
+def _locked(username):
+    """达到失败阈值的账号在锁定期内直接拒绝。"""
+    rec = _fail_counter.get(username)
+    if not rec:
+        return False
+    fails, until = rec
+    if fails >= _FAIL_LIMIT:
+        if time.time() < until:
+            return True
+        _fail_counter.pop(username, None)
+    return False
+
+
+def _record_fail(username):
+    """记一次失败；达到阈值则启动锁定计时。"""
+    fails, _ = _fail_counter.get(username, (0, 0))
+    fails += 1
+    _fail_counter[username] = (fails, time.time() + _LOCK_SECONDS)
+    return fails
+
+
+def login_required(view):
+    """未登录访问一律跳回登录页。"""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("user"):
+            return redirect(url_for("auth.login"))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+@auth_bp.route("/login", methods=["GET", "POST"])
+def login():
+    error = ""
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        if _locked(username):
+            error = "失败次数过多，请稍后再试"
+        elif _check_login(username, password):
+            _fail_counter.pop(username, None)
+            session["user"] = username
+            return redirect(url_for("dashboard.home"))
+        else:
+            fails = _record_fail(username)
+            left = max(0, _FAIL_LIMIT - fails)
+            error = f"用户名或密码不正确（剩余尝试 {left} 次）"
+    return render_template("login.html", error=error)
+
+
+@auth_bp.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("auth.login"))

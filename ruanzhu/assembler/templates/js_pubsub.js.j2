@@ -1,0 +1,185 @@
+/* {{ bp.software_name }} 前端交互（发布/订阅 + 轻量 store） */
+
+const store = {
+  state: { route: '', wrapped: false, deletingId: null },
+  listeners: {},
+
+  on(event, fn) {
+    (this.listeners[event] = this.listeners[event] || []).push(fn);
+  },
+
+  emit(event, payload) {
+    (this.listeners[event] || []).forEach(fn => fn(payload));
+  },
+
+  set(key, value) {
+    this.state[key] = value;
+    this.emit('change:' + key, value);
+  }
+};
+
+function toast(msg, ok) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (ok === false ? ' toast-err' : '');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = 'toast'; }, 2200);
+}
+
+function withModal(id, fn) {
+  const el = document.getElementById(id);
+  if (el) fn(el);
+}
+
+function rowOf(btn) {
+  return JSON.parse(btn.closest('[data-row]').dataset.row);
+}
+
+/* ---- 订阅者：弹窗 ---- */
+store.on('modal:edit', () => withModal('edit-modal', el => el.classList.add('show')));
+store.on('modal:delete', () => withModal('del-modal', el => el.classList.add('show')));
+store.on('modal:close-all', () => document.querySelectorAll('.modal.show')
+  .forEach(el => el.classList.remove('show')));
+
+/* ---- 订阅者：编辑表单 ---- */
+store.on('form:fill', data => {
+  const form = document.getElementById('edit-form');
+  form.reset();
+  Object.keys(data).forEach(key => {
+    const input = form.querySelector(`[name="${key}"]`);
+    if (input) input.value = data[key];
+  });
+});
+
+/* ---- 表单提交前校验：必填 / 数字 / 日期 ---- */
+function checkForm(form) {
+  const inputs = form.querySelectorAll('input, select, textarea');
+  for (const el of inputs) {
+    const row = el.closest('.form-row');
+    const label = row ? row.querySelector('label') : null;
+    const name = label ? label.textContent.replace('*', '').trim() : (el.name || '该项');
+    if (el.required && !el.value.trim()) {
+      toast(`请填写${name}`, false);
+      el.focus();
+      return false;
+    }
+    if (el.type === 'number' && el.value && isNaN(parseFloat(el.value))) {
+      toast(`${name}必须是数字`, false);
+      el.focus();
+      return false;
+    }
+    if (el.type === 'date' && el.value && !/^\d{4}-\d{2}-\d{2}$/.test(el.value)) {
+      toast(`${name}格式应为 YYYY-MM-DD`, false);
+      el.focus();
+      return false;
+    }
+  }
+  return true;
+}
+
+store.on('form:create', () => {
+  store.emit('form:fill', {});
+  const route = store.state.route;
+  const form = document.getElementById('edit-form');
+  form.action = route + '/create';
+  document.getElementById('modal-title').textContent =
+    document.getElementById('add-btn').textContent;
+  store.emit('modal:edit');
+});
+
+store.on('form:edit', data => {
+  store.emit('form:fill', data);
+  const form = document.getElementById('edit-form');
+  form.action = `${store.state.route}/${data.id}/update`;
+  document.getElementById('modal-title').textContent = '编辑';
+  store.emit('modal:edit');
+});
+
+/* ---- 订阅者：批量删除 ---- */
+store.on('batch:remove', () => {
+  const checked = document.querySelectorAll('.row-check:checked');
+  if (!checked.length) { toast('请先勾选要删除的记录', false); return; }
+  if (!window.confirm('确认删除选中的 ' + checked.length + ' 条记录？')) return;
+  const ids = Array.from(checked).map(c => c.value);
+  const pageData = document.getElementById('page-data').dataset;
+  fetch(pageData.route + '/batch-delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids })
+  })
+    .then(res => res.json())
+    .then(res => {
+      if (res.ok) {
+        toast('已删除 ' + res.removed + ' 条记录');
+        setTimeout(() => window.location.reload(), 400);
+      } else {
+        toast(res.msg || '删除失败', false);
+      }
+    })
+    .catch(() => toast('网络异常，请重试', false));
+});
+
+/* ---- 订阅者：删除 ---- */
+store.on('delete:confirm', id => {
+  store.set('deletingId', id);
+  store.emit('modal:delete');
+});
+
+store.on('delete:exec', () => {
+  const id = store.state.deletingId;
+  fetch(`${store.state.route}/${id}/delete`, { method: 'POST' })
+    .then(res => res.json())
+    .then(res => {
+      const ok = store.state.wrapped ? res.code === 0 : res.ok;
+      if (ok) {
+        store.emit('modal:close-all');
+        toast('删除成功');
+        setTimeout(() => window.location.reload(), 400);
+      } else {
+        toast(res.msg || '删除失败', false);
+      }
+    })
+    .catch(() => toast('网络异常，请重试', false));
+});
+
+/* ---- 动作绑定 ---- */
+document.addEventListener('DOMContentLoaded', () => {
+  const pd = document.getElementById('page-data');
+  if (!pd) return;
+  store.state.route = pd.dataset.route;
+  store.state.wrapped = pd.dataset.wrapped === '1';
+
+  const addBtn = document.getElementById('add-btn');
+  if (addBtn) addBtn.addEventListener('click', () => store.emit('form:create'));
+
+  const batchBtn = document.getElementById('batch-btn');
+  if (batchBtn) batchBtn.addEventListener('click', () => store.emit('batch:remove'));
+
+  const editForm = document.getElementById('edit-form');
+  if (editForm) editForm.addEventListener('submit', e => {
+    if (!checkForm(editForm)) e.preventDefault();
+  });
+
+  const exportBtn = document.getElementById('export-btn');
+  if (exportBtn) exportBtn.addEventListener('click', () => {
+    toast('正在导出，请稍候');
+    window.location.href = exportBtn.dataset.url;
+  });
+
+  document.querySelectorAll('[data-close]').forEach(btn =>
+    btn.addEventListener('click', () => store.emit('modal:close-all'))
+  );
+  document.querySelectorAll('.act-edit').forEach(btn =>
+    btn.addEventListener('click', () => store.emit('form:edit', rowOf(btn)))
+  );
+  document.querySelectorAll('.act-del').forEach(btn =>
+    btn.addEventListener('click', () => store.emit('delete:confirm', btn.dataset.id))
+  );
+
+  const confirmBtn = document.getElementById('del-confirm');
+  if (confirmBtn) confirmBtn.addEventListener('click', () => store.emit('delete:exec'));
+
+  if (document.getElementById('saved-flag').textContent) toast('保存成功');
+  const errMsg = document.getElementById('err-flag').textContent;
+  if (errMsg) toast(errMsg, false);
+});

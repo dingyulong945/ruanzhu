@@ -1,0 +1,79 @@
+{% raw %}{% extends "base.html" %}{% endraw %}
+{% raw %}{% block page_title %}个人中心{% endblock %}{% endraw %}
+{% raw %}{% block content %}{% endraw %}
+<div class="page-head">
+  <h2 class="page-title">个人中心</h2>
+</div>
+<div class="panel-card">
+  <div class="profile-head">
+    <div class="profile-avatar">管</div>
+    <div class="profile-meta">
+      <h3>系统管理员</h3>
+      <p>超级管理员 · 最近登录：{% raw %}{{ today }}{% endraw %} · {{ bp.industry_label }}业务平台</p>
+    </div>
+    <div class="profile-stats">
+      <div class="ps-cell">
+        <div class="ps-num">{% raw %}{{ modules | length }}{% endraw %}</div>
+        <div class="ps-label">可用模块</div>
+      </div>
+      <div class="ps-cell">
+        <div class="ps-num">{% raw %}{{ total }}{% endraw %}</div>
+        <div class="ps-label">业务记录</div>
+      </div>
+      <div class="ps-cell">
+        <div class="ps-num"></div>
+        <div class="ps-label">系统版本</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="panel-card">
+  <h3 class="panel-title"><svg class="icon"><use href="#i-grid"/></svg>我的业务概览</h3>
+  <div class="profile-mod-grid">
+{% raw %}    {% for m in modules %}
+    <a class="pmod-card" href="{{ m.route }}">
+      <div class="pmod-icon"><svg class="icon"><use href="#{{ m.icon }}"/></svg></div>
+      <div class="pmod-text">
+        <div class="pmod-name">{{ m.name }}</div>
+        <div class="pmod-desc">进入{{ m.name }}处理相关业务记录的登记、检索与维护</div>
+      </div>
+      <svg class="icon chevron"><use href="#i-chevron"/></svg>
+    </a>
+    {% endfor %}{% endraw %}
+  </div>
+</div>
+<div class="panel-card">
+  <h3 class="panel-title"><svg class="icon"><use href="#i-shield"/></svg>模块访问权限</h3>
+  <div class="table-card" style="box-shadow: none; border: none;">
+    <table class="table-list">
+      <thead>
+        <tr><th>业务模块</th><th>访问路径</th><th>权限级别</th><th>数据范围</th></tr>
+      </thead>
+      <tbody>
+        {% raw %}
+        {% for m in modules %}
+        <tr>
+          <td>{{ m.name }}</td>
+          <td>{{ m.route }}</td>
+          <td><span class="tag tag-0">读写</span></td>
+          <td>全部数据</td>
+        </tr>
+        {% endfor %}
+        {% endraw %}
+        <tr>
+          <td>报表中心</td>
+          <td>/reports</td>
+          <td><span class="tag tag-0">读写</span></td>
+          <td>全部数据</td>
+        </tr>
+        <tr>
+          <td>系统设置</td>
+          <td>/settings</td>
+          <td><span class="tag tag-3">管理</span></td>
+          <td>全局配置</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% raw %}{% endblock %}{% endraw %}

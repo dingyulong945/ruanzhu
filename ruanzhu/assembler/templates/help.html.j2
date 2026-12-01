@@ -1,0 +1,64 @@
+{% raw %}{% extends "base.html" %}{% endraw %}
+{% raw %}{% block page_title %}帮助中心{% endblock %}{% endraw %}
+{% raw %}{% block content %}{% endraw %}
+<div class="page-head">
+  <h2 class="page-title">帮助中心</h2>
+</div>
+{% raw %}
+<div class="stat-strip">
+  <div class="stat-cell">
+    <div class="stat-num">{{ steps | length }}</div>
+    <div class="stat-desc">上手步骤</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-num">{{ faqs | length }}</div>
+    <div class="stat-desc">常见问题</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-num">{{ mods | length }}</div>
+    <div class="stat-desc">业务模块</div>
+  </div>
+</div>
+
+<div class="help-grid">
+  <div class="panel-card">
+    <h3 class="panel-title"><svg class="icon"><use href="#i-book"/></svg>快速上手</h3>
+    <div class="steps-v">
+      {% for s in steps %}
+      <div class="step-item">
+        <div class="step-no">{{ s.no }}</div>
+        <div class="step-body">
+          <div class="step-title">{{ s.title }}</div>
+          <div class="step-desc">{{ s.desc }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel-card">
+    <h3 class="panel-title"><svg class="icon"><use href="#i-file"/></svg>常见问题</h3>
+    <div class="fold-list">
+      {% for f in faqs %}
+      <div class="fold-item{% if loop.first %} open{% endif %}">
+        <button class="fold-head" type="button">
+          <span>{{ f.q }}</span>
+          <svg class="icon chevron"><use href="#i-chevron"/></svg>
+        </button>
+        <div class="fold-body">{{ f.a }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<script>
+  // 折叠面板：点击题头展开/收起对应答案
+  document.querySelectorAll('.fold-head').forEach(function (head) {
+    head.addEventListener('click', function () {
+      head.parentElement.classList.toggle('open');
+    });
+  });
+</script>
+{% endraw %}
+{% raw %}{% endblock %}{% endraw %}

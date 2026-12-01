@@ -1,0 +1,98 @@
+/* {{ bp.software_name }} 简易图片上传：点击选择本地图片或直接粘贴截图，上传后就地预览 */
+
+(function () {
+  'use strict';
+
+  /* 图片展示位选择器：橱窗大图 / 卡片图 / 表格缩略图 / 速览图 / 详情图 */
+  var SLOT_SEL = '.g-pic img, .rc-pic, .thumb, .split-pic, .detail-img';
+  var current = null;
+
+  function miniToast(msg, ok) {
+    var t = document.getElementById('up-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'up-toast';
+      t.style.cssText = 'position:fixed;left:50%;bottom:34px;transform:translateX(-50%);' +
+        'z-index:9999;padding:9px 18px;border-radius:8px;font-size:13px;color:#fff;' +
+        'background:#1f2937;box-shadow:0 8px 24px rgba(15,23,42,.28);' +
+        'opacity:0;transition:opacity .2s;pointer-events:none;';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.style.background = ok === false ? '#b91c1c' : '#1f2937';
+    t.style.opacity = '1';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function () { t.style.opacity = '0'; }, 2200);
+  }
+
+  function firstSlot() {
+    return document.querySelector(SLOT_SEL);
+  }
+
+  /* 为页面上所有图片展示位包一层点击热区并挂上传提示 */
+  function markSlots() {
+    var imgs = document.querySelectorAll(SLOT_SEL);
+    for (var i = 0; i < imgs.length; i++) {
+      var img = imgs[i];
+      if (img.parentElement && img.parentElement.classList.contains('img-up-wrap')) continue;
+      var wrap = document.createElement('span');
+      wrap.className = 'img-up-wrap';
+      img.parentNode.insertBefore(wrap, img);
+      wrap.appendChild(img);
+      var tag = document.createElement('span');
+      tag.className = 'img-up-tag';
+      tag.textContent = '点击上传 / 粘贴截图';
+      wrap.appendChild(tag);
+      wrap.addEventListener('click', function () {
+        current = this.querySelector('img');
+        picker.value = '';
+        picker.click();
+      });
+    }
+  }
+
+  var picker = document.createElement('input');
+  picker.type = 'file';
+  picker.accept = 'image/*';
+  picker.style.display = 'none';
+  picker.addEventListener('change', function () {
+    if (picker.files && picker.files[0]) send(picker.files[0]);
+  });
+  document.body.appendChild(picker);
+
+  /* 上传：不做压缩与格式校验，保存后返回地址直接预览 */
+  function send(file) {
+    var target = current || firstSlot();
+    if (!target) { miniToast('当前页面没有图片位置', false); return; }
+    var fd = new FormData();
+    fd.append('file', file);
+    miniToast('正在上传图片…');
+    fetch('/upload/image', { method: 'POST', body: fd })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (res && res.ok && res.url) {
+          target.src = res.url;
+          miniToast('图片已上传并预览');
+        } else {
+          miniToast((res && res.msg) || '上传失败', false);
+        }
+      })
+      .catch(function () { miniToast('网络异常，上传失败', false); });
+  }
+
+  /* 支持直接粘贴截图：剪贴板里的图片上传到最近点击（或首个）展示位 */
+  document.addEventListener('paste', function (e) {
+    var files = (e.clipboardData || {}).files;
+    if (!files || !files.length) return;
+    for (var i = 0; i < files.length; i++) {
+      if (files[i].type && files[i].type.indexOf('image/') === 0) {
+        e.preventDefault();
+        if (!current) current = firstSlot();
+        send(files[i]);
+        return;
+      }
+    }
+  });
+
+  markSlots();
+})();

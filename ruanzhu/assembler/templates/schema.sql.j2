@@ -1,0 +1,20 @@
+-- {{ bp.software_name }} 数据库表结构
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    password TEXT NOT NULL,
+    display_name TEXT DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now', 'localtime'))
+);
+
+{% for m in mods %}
+{% set own_created = m.fields | selectattr('name', 'equalto', 'created_at') | list %}
+CREATE TABLE IF NOT EXISTS {{ m.names.table }} (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+{% for f in m.fields %}    {{ f.name }} {{ 'TEXT' if f.type not in ('number',) else 'REAL' }}{% if f.required %} NOT NULL{% endif %}{{ ',' if (not loop.last or not own_created) else '' }}
+{% endfor %}{% if not own_created %}    created_at TEXT DEFAULT (datetime('now', 'localtime'))
+{% endif %});
+CREATE INDEX IF NOT EXISTS idx_{{ m.names.table }}_{{ m.field_search.name if m.field_search else 'id' }} ON {{ m.names.table }}({{ m.field_search.name if m.field_search else 'id' }});
+CREATE INDEX IF NOT EXISTS idx_{{ m.names.table }}_created_at ON {{ m.names.table }}(created_at);
+{% if m.field_enum_search %}CREATE INDEX IF NOT EXISTS idx_{{ m.names.table }}_{{ m.field_enum_search.name }} ON {{ m.names.table }}({{ m.field_enum_search.name }});
+{% endif %}{% endfor %}

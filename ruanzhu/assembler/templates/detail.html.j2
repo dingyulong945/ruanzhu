@@ -1,0 +1,22 @@
+<!-- {{ m.name }}详情弹窗 -->
+<div class="modal" id="detail-modal">
+  <div class="modal-box modal-lg">
+    <div class="modal-head">
+      <span>{{ m.name }}详情</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <dl class="detail-list">
+{% for f in m.fields %}        <dt>{{ f.label }}</dt>
+{% if f.type == 'image' %}
+        <dd><img class="detail-img" id="d_{{ f.name }}" src="" alt="{{ f.label }}"></dd>
+{% else %}
+        <dd id="d_{{ f.name }}"></dd>
+{% endif %}
+{% endfor %}      </dl>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-plain" data-close>{{ bp.ui.cancel }}</button>
+    </div>
+  </div>
+</div>

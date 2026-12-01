@@ -1,0 +1,18 @@
+"""{{ m.name }} 数据访问（继承通用仓储）。"""
+import config
+from {{ db_import }} import get_conn, BaseRepository
+
+
+class {{ m.names.cls }}(BaseRepository):
+
+    table = "{{ m.names.table }}"
+    searchable = ["{{ m.field_search.name if m.field_search else 'id' }}"]
+    status_col = "{{ m.field_enum_search.name if m.field_enum_search else '' }}"
+    order_by = "id DESC"
+
+    def __init__(self, conn=None):
+        super().__init__(conn or get_conn())
+
+    def query_paged(self, kw="", status="", page=1, per_page=None):
+        """分页检索（包装通用 query 以统一调用方签名）。"""
+        return self.query(kw, status, page, per_page or config.PAGE_SIZE)

@@ -1,0 +1,65 @@
+"""{{ m.name }}：字段定义与表单校验。"""
+from datetime import datetime
+
+
+class {{ camel(m.id) }}Model:
+    FIELDS = [
+{% for f in m.fields %}        {"name": "{{ f.name }}", "label": "{{ f.label }}", "type": "{{ f.type }}",
+         "required": {{ "True" if f.required else "False" }}, "in_table": {{ "True" if f.get("in_table") else "False" }},
+         "options": {{ f.options | tojson if f.options else "None" }}},
+{% endfor %}    ]
+
+    @classmethod
+    def columns(cls):
+        return [f["name"] for f in cls.FIELDS]
+
+    @classmethod
+    def fields(cls):
+        return cls.FIELDS
+
+    @classmethod
+    def from_form(cls, form):
+        """从表单提取字段（不做校验），缺省补空串。"""
+        data = {}
+        for f in cls.FIELDS:
+            data[f["name"]] = (form.get(f["name"]) or "").strip()
+        return data
+
+    @classmethod
+    def validate(cls, data):
+        """逐字段校验，返回 (错误信息dict, 清洗后data)。"""
+        errors = {}
+        cleaned = {}
+        for f in cls.FIELDS:
+            name, ftype = f["name"], f["type"]
+            raw = data.get(name, "")
+            if ftype == "image":
+                cleaned[name] = raw  # 图片由前端从素材库选择
+                continue
+            if f["required"] and not raw:
+                errors[name] = f"请填写{f['label']}"
+                continue
+            if not raw:
+                cleaned[name] = "" if ftype in ("string", "text", "date") else None
+                continue
+            if ftype == "number":
+                try:
+                    cleaned[name] = float(raw)
+                    if cleaned[name] == int(cleaned[name]):
+                        cleaned[name] = int(cleaned[name])
+                except ValueError:
+                    errors[name] = f"{f['label']}必须是数字"
+            elif ftype == "date":
+                try:
+                    datetime.strptime(raw, "%Y-%m-%d")
+                    cleaned[name] = raw
+                except ValueError:
+                    errors[name] = f"{f['label']}格式应为 YYYY-MM-DD"
+            elif ftype == "enum":
+                if raw not in (f["options"] or []):
+                    errors[name] = f"{f['label']}取值不合法"
+                else:
+                    cleaned[name] = raw
+            else:
+                cleaned[name] = raw
+        return errors, cleaned

@@ -1,0 +1,169 @@
+"""系统首页（{{ bp.dashboard.title }}）与系统级功能页（报表/消息/日志/设置/个人中心）。"""
+from datetime import date
+
+from flask import Blueprint, render_template, session
+
+from {{ auth_import }} import login_required
+from {{ stats_import }} import (
+    build_dashboard_data,
+    dashboard_trend,
+    enum_distributions,
+    module_counts,
+    pending_notices,
+    recent_activities,
+)
+import blueprint_data
+import config
+
+dash_bp = Blueprint("dashboard", __name__)
+
+
+@dash_bp.route("/")
+@login_required
+def home():
+    metrics, charts = build_dashboard_data(blueprint_data.DASHBOARD)
+    entries = []
+    for m in blueprint_data.MENU:
+        entries.append({**m, "count": 0})
+    counts = {c["id"]: c["count"] for c in module_counts()}
+    for e in entries:
+        e["count"] = counts.get(e["id"], 0)
+    return render_template(
+        "dashboard.html",
+        metrics=metrics,
+        charts=charts,
+        entries=entries,
+        chart_colors=config.CHART_COLORS,
+        user=session.get("user", ""),
+    )
+
+
+@dash_bp.route("/sys/reports")
+@login_required
+def reports():
+    counts = module_counts()
+    total = sum(c["count"] for c in counts)
+    return render_template(
+        "reports.html",
+        counts=counts,
+        total=total,
+        trend=dashboard_trend(),
+        dists=enum_distributions(),
+        active_mod="reports",
+        user=session.get("user", ""),
+    )
+
+
+@dash_bp.route("/sys/messages")
+@login_required
+def messages():
+    notices = pending_notices()
+    system_msgs = [
+        {"title": "欢迎使用{{ bp.software_name }}", "desc": "系统已完成初始化部署，各业务模块均可正常使用。", "time": "{{ bp.completion_date }}"},
+        {"title": "系统优化说明", "desc": "本次更新：优化列表检索性能，新增报表中心与消息中心。", "time": "{{ bp.completion_date }}"},
+        {"title": "数据备份提醒", "desc": "建议每周对 data 目录下的数据库文件进行一次离线备份。", "time": "{{ bp.completion_date }}"},
+    ]
+    return render_template(
+        "messages.html",
+        notices=notices,
+        system_msgs=system_msgs,
+        active_mod="messages",
+        user=session.get("user", ""),
+    )
+
+
+@dash_bp.route("/sys/logs")
+@login_required
+def logs():
+    acts = recent_activities()
+    today = date.today().isoformat()
+    today_cnt = sum(1 for a in acts if (a["time"] or "")[:10] == today)
+    return render_template(
+        "logs.html",
+        acts=acts,
+        total=len(acts),
+        today_cnt=today_cnt,
+        module_cnt=len({a["module"] for a in acts}),
+        active_mod="logs",
+        user=session.get("user", ""),
+    )
+
+
+@dash_bp.route("/sys/settings")
+@login_required
+def settings():
+    return render_template(
+        "settings.html",
+        per_page=config.PAGE_SIZE,
+        active_mod="settings",
+        user=session.get("user", ""),
+    )
+
+
+@dash_bp.route("/sys/notices")
+@login_required
+def notices():
+    items = [
+        {"title": "系统上线通知", "tag": "系统",
+         "content": "{{ bp.software_name }} 已正式上线，各业务模块数据初始化完成，可正常开展日常业务登记与查询。",
+         "date": "{{ bp.completion_date }}", "publisher": "系统管理员"},
+        {"title": "{{ bp.modules[0].name }}数据维护提醒", "tag": "业务",
+         "content": "请各岗位及时在「{{ bp.modules[0].name }}」中补录与更新基础信息，确保统计报表数据完整准确。",
+         "date": "{{ bp.completion_date }}", "publisher": "{{ bp.modules[0].name }}管理员"},
+        {"title": "数据备份安排", "tag": "系统",
+         "content": "系统将于每周日凌晨对业务数据库进行自动备份，备份期间可正常查询，建议避免进行大批量数据变更操作。",
+         "date": "{{ bp.completion_date }}", "publisher": "系统管理员"},
+        {"title": "操作规范说明", "tag": "规范",
+         "content": "各模块记录的新增、修改与删除操作均会写入操作日志，请按照业务规范如实登记，发现问题及时在消息中心反馈。",
+         "date": "{{ bp.completion_date }}", "publisher": "系统管理员"},
+    ]
+    tags = {}
+    for it in items:
+        tags[it["tag"]] = tags.get(it["tag"], 0) + 1
+    return render_template(
+        "notices.html",
+        items=items,
+        tags=tags,
+        active_mod="notices",
+        user=session.get("user", ""),
+    )
+
+
+@dash_bp.route("/sys/help")
+@login_required
+def help_page():
+    steps = [
+        {"no": 1, "title": "登录系统", "desc": "在登录页输入用户名与密码，通过身份验证后进入{{ bp.dashboard.title }}。"},
+        {"no": 2, "title": "查看整体概况", "desc": "首页看板集中展示各业务模块的核心指标与统计图表，可快速掌握整体业务状况。"},
+        {"no": 3, "title": "开展日常业务", "desc": "通过左侧菜单进入各业务模块，完成记录的新增、检索、维护与导出。"},
+        {"no": 4, "title": "统计分析与协同", "desc": "在报表中心查看业务量趋势与分布，在消息中心与通知公告中跟进待办与系统通知。"},
+    ]
+    faqs = [
+        {"q": "忘记密码怎么办？", "a": "请联系系统管理员在账户管理中重置密码，重置后使用初始密码登录并尽快修改。"},
+        {"q": "列表数据如何导出？", "a": "在各功能页点击「{{ bp.ui.export }}」按钮即可将当前模块数据导出为文件，用于线下存档或汇报。"},
+        {"q": "为什么某些记录无法删除？", "a": "已被其他业务环节数据引用的记录受关联保护，需先处理关联数据后再删除，以保证业务数据一致性。"},
+        {"q": "操作记录可以追溯吗？", "a": "可以。系统在操作日志中记录操作时间、模块、动作与对象，支持按时间追溯核查。"},
+    ]
+    return render_template(
+        "help.html",
+        steps=steps,
+        faqs=faqs,
+        mods=blueprint_data.MENU,
+        active_mod="help",
+        user=session.get("user", ""),
+    )
+
+
+@dash_bp.route("/sys/profile")
+@login_required
+def profile():
+    counts = module_counts()
+    total = sum(c["count"] for c in counts)
+    return render_template(
+        "profile.html",
+        modules=blueprint_data.MENU,
+        total=total,
+        today=date.today().isoformat(),
+        active_mod="profile",
+        user=session.get("user", ""),
+    )

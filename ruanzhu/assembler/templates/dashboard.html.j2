@@ -1,0 +1,120 @@
+{% raw %}{% extends "base.html" %}{% endraw %}
+{% raw %}{% block page_title %}{% endraw %}{{ bp.dashboard.title }}{% raw %}{% endblock %}{% endraw %}
+{% raw %}{% block content %}{% endraw %}
+{% if theme.dash_layout == 'band' %}
+<div class="metric-band" data-shot="dashboard">
+{% raw %}
+  {% for met in metrics %}
+  <div class="metric-card">
+    <div class="metric-value">{{ met.value }}<span class="unit">{{ met.unit }}</span></div>
+    <div class="metric-label">{{ met.label }}</div>
+  </div>
+  {% endfor %}
+{% endraw %}
+</div>
+{% else %}
+<div class="metrics metrics-{{ theme.metric_style }}" data-shot="dashboard">
+{% raw %}
+  {% for met in metrics %}
+  <div class="metric-card">
+    <div class="metric-value">{{ met.value }}<span class="unit">{{ met.unit }}</span></div>
+    <div class="metric-label">{{ met.label }}</div>
+  </div>
+  {% endfor %}
+{% endraw %}
+</div>
+{% endif %}
+
+<div class="charts">
+{% raw %}
+  {% for ch in charts %}
+  <div class="chart-card{% if ch.type == 'pie' %} pie-card{% endif %}">
+    <h3 class="chart-title">{{ ch.title }}</h3>
+    {% if ch.type == 'pie' %}
+    <div class="pie-wrap">
+      <svg viewBox="0 0 42 42" class="pie">
+        {% set total = ch.points | map(attribute='value') | sum %}
+        {% set colors = chart_colors %}
+        {% set circ = 62.83 %}
+        {% set ns = namespace(off=25.0) %}
+        {% for p in ch.points %}
+        {% set frac = (p.value / total) if total else 0 %}
+        <circle class="pie-seg" cx="21" cy="21" r="10"
+                stroke="{{ colors[loop.index0 % colors|length] }}"
+                stroke-dasharray="{{ (frac * circ)|round(2) }} {{ circ }}"
+                stroke-dashoffset="{{ ns.off|round(2) }}"></circle>
+        {% set ns.off = ns.off - frac * circ %}
+        {% endfor %}
+      </svg>
+      <ul class="pie-legend">
+        {% for p in ch.points %}
+        <li><i style="background:{{ colors[loop.index0 % colors|length] }}"></i>{{ p.label }}（{{ p.value }}）</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% else %}
+{% endraw %}
+{% if theme.chart_style == 'hbar' %}
+{% raw %}
+    <div class="hbars">
+      {% set maxv = (ch.points | map(attribute='value') | max) if ch.points else 1 %}
+      {% for p in ch.points %}
+      <div class="hbar-item" title="{{ p.label }}: {{ p.value }}">
+        <span class="hbar-label">{{ p.label }}</span>
+        <div class="hbar-track"><div class="hbar-fill" style="width: {{ (p.value / maxv * 100)|round(0) if maxv else 0 }}%"></div></div>
+        <span class="hbar-value">{{ p.value }}</span>
+      </div>
+      {% endfor %}
+    </div>
+{% endraw %}
+{% else %}
+{% raw %}
+    <div class="bars">
+      {% set maxv = (ch.points | map(attribute='value') | max) if ch.points else 1 %}
+      {% for p in ch.points %}
+      <div class="bar-item" title="{{ p.label }}: {{ p.value }}">
+        <div class="bar" style="height: {{ (p.value / maxv * 100)|round(0) if maxv else 0 }}%"></div>
+        <div class="bar-label">{{ p.label }}</div>
+        <div class="bar-value">{{ p.value }}</div>
+      </div>
+      {% endfor %}
+    </div>
+{% endraw %}
+{% endif %}
+{% raw %}
+    {% endif %}
+  </div>
+  {% endfor %}
+{% endraw %}
+</div>
+
+<div class="report-grid" style="margin-top: 14px;">
+  <div class="panel-card">
+    <h3 class="panel-title"><svg class="icon"><use href="#i-grid"/></svg>业务模块快捷入口</h3>
+    <div class="module-count-row" style="border-bottom: 1px solid var(--line); padding: 6px 0;">
+      <span style="width: 110px; color: var(--text-secondary); flex-shrink: 0;">{% raw %}模块（{{ entries | length }}个）{% endraw %}</span>
+      <span style="flex: 1; color: var(--muted); font-size: 12.5px;">点击模块名称可直接进入对应业务列表</span>
+    </div>
+{% raw %}
+    {% set max_count = entries | map(attribute='count') | max if entries else 1 %}
+    {% for e in entries %}
+    <div class="module-count-row">
+      <a class="mc-name" href="{{ e.route }}" style="color: var(--primary);">{{ e.name }}</a>
+      <div class="mc-bar-track"><div class="mc-bar" style="width: {{ (e.count / max_count * 100) | round(0) if max_count else 0 }}%"></div></div>
+      <span class="mc-num">{{ e.count }}</span>
+    </div>
+    {% endfor %}
+{% endraw %}
+  </div>
+  <div class="panel-card">
+    <h3 class="panel-title"><svg class="icon"><use href="#i-report"/></svg>系统简介</h3>
+    <p style="font-size: 13px; line-height: 1.9; color: var(--text-secondary);">{{ bp.intro }}</p>
+    <div style="display: flex; gap: 22px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line);">
+      <div><div style="font-size: 20px; font-weight: 600; color: var(--primary);">{% raw %}{{ entries | length }}{% endraw %}</div><div style="font-size: 12px; color: var(--muted); margin-top: 3px;">业务模块</div></div>
+      <div><div style="font-size: 20px; font-weight: 600; color: var(--primary);">{% raw %}{{ charts | length }}{% endraw %}</div><div style="font-size: 12px; color: var(--muted); margin-top: 3px;">分析图表</div></div>
+      <div><div style="font-size: 20px; font-weight: 600; color: var(--primary);">{% raw %}{{ metrics | length }}{% endraw %}</div><div style="font-size: 12px; color: var(--muted); margin-top: 3px;">核心指标</div></div>
+      <div><div style="font-size: 20px; font-weight: 600; color: var(--primary);">正式版</div><div style="font-size: 12px; color: var(--muted); margin-top: 3px;">当前版本</div></div>
+    </div>
+  </div>
+</div>
+{% raw %}{% endblock %}{% endraw %}

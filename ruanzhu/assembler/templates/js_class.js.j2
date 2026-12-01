@@ -1,0 +1,182 @@
+/* {{ bp.software_name }} 前端交互（ES class + 手写状态） */
+
+class Toast {
+  constructor() {
+    this.el = document.getElementById('toast');
+    this.timer = null;
+  }
+
+  show(msg, ok) {
+    this.el.textContent = msg;
+    this.el.className = 'toast show' + (ok === false ? ' toast-err' : '');
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { this.el.className = 'toast'; }, 2200);
+  }
+}
+
+class Modal {
+  constructor(id) {
+    this.el = document.getElementById(id);
+  }
+
+  open() { this.el.classList.add('show'); }
+  close() { this.el.classList.remove('show'); }
+}
+
+class ListPage {
+  constructor() {
+    this.state = { currentRow: null, deletingId: null };
+    this.toast = new Toast();
+    this.editModal = new Modal('edit-modal');
+    this.delModal = new Modal('del-modal');
+    this.pageData = document.getElementById('page-data').dataset;
+    this.form = document.getElementById('edit-form');
+    this.bind();
+    this.notifyResult();
+  }
+
+  get route() { return this.pageData.route; }
+
+  bind() {
+    const addBtn = document.getElementById('add-btn');
+    if (addBtn) addBtn.addEventListener('click', () => this.{{ js.submit_s }}());
+
+    const exportBtn = document.getElementById('export-btn');
+    if (exportBtn) exportBtn.addEventListener('click', () => {
+      this.toast.show('正在导出，请稍候');
+      window.location.href = exportBtn.dataset.url;
+    });
+
+    document.querySelectorAll('[data-close]').forEach(btn =>
+      btn.addEventListener('click', e => e.target.closest('.modal').classList.remove('show'))
+    );
+
+    document.querySelectorAll('.act-edit').forEach(btn =>
+      btn.addEventListener('click', () => this.{{ js.submit_s }}(btn))
+    );
+    const batchBtn = document.getElementById('batch-btn');
+    if (batchBtn) batchBtn.addEventListener('click', () => this.{{ js.remove_s }}Batch());
+
+    const editForm = document.getElementById('edit-form');
+    if (editForm) editForm.addEventListener('submit', e => {
+      if (!this.checkForm(editForm)) e.preventDefault();
+    });
+    document.querySelectorAll('.act-del').forEach(btn =>
+      btn.addEventListener('click', () => this.askDelete(btn))
+    );
+
+    const confirmBtn = document.getElementById('del-confirm');
+    if (confirmBtn) confirmBtn.addEventListener('click', () => this.{{ js.remove_s }}());
+  }
+
+  fillForm(data) {
+    this.form.reset();
+    for (const key of Object.keys(data)) {
+      const input = this.form.querySelector(`[name="${key}"]`);
+      if (input) input.value = data[key];
+    }
+  }
+
+  {{ js.submit_s }}(btn) {
+    if (!btn) {
+      this.fillForm({});
+      this.form.action = this.route + '/create';
+      document.getElementById('modal-title').textContent =
+        document.getElementById('add-btn').textContent;
+    } else {
+      const data = JSON.parse(btn.closest('[data-row]').dataset.row);
+      this.state.currentRow = data;
+      this.fillForm(data);
+      this.form.action = `${this.route}/${data.id}/update`;
+      document.getElementById('modal-title').textContent = '编辑';
+    }
+    this.editModal.open();
+  }
+
+  askDelete(btn) {
+    this.state.deletingId = btn.dataset.id;
+    this.delModal.open();
+  }
+
+  toggleAll(master) {
+    document.querySelectorAll('.row-check').forEach(c => { c.checked = master.checked; });
+  }
+
+  /* 表单提交前校验：必填 / 数字 / 日期 */
+  checkForm(form) {
+    const inputs = form.querySelectorAll('input, select, textarea');
+    for (const el of inputs) {
+      const row = el.closest('.form-row');
+      const label = row ? row.querySelector('label') : null;
+      const name = label ? label.textContent.replace('*', '').trim() : (el.name || '该项');
+      if (el.required && !el.value.trim()) {
+        this.toast.show(`请填写${name}`, false);
+        el.focus();
+        return false;
+      }
+      if (el.type === 'number' && el.value && isNaN(parseFloat(el.value))) {
+        this.toast.show(`${name}必须是数字`, false);
+        el.focus();
+        return false;
+      }
+      if (el.type === 'date' && el.value && !/^\d{4}-\d{2}-\d{2}$/.test(el.value)) {
+        this.toast.show(`${name}格式应为 YYYY-MM-DD`, false);
+        el.focus();
+        return false;
+      }
+    }
+    return true;
+  }
+
+  {{ js.remove_s }}Batch() {
+    const checked = document.querySelectorAll('.row-check:checked');
+    if (!checked.length) { this.toast.show('请先勾选要删除的记录', false); return; }
+    if (!window.confirm('确认删除选中的 ' + checked.length + ' 条记录？')) return;
+    const ids = Array.from(checked).map(c => c.value);
+    fetch(this.route + '/batch-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids })
+    })
+      .then(res => res.json())
+      .then(res => {
+        if (res.ok) {
+          this.toast.show('已删除 ' + res.removed + ' 条记录');
+          setTimeout(() => window.location.reload(), 400);
+        } else {
+          this.toast.show(res.msg || '删除失败', false);
+        }
+      })
+      .catch(() => this.toast.show('网络异常，请重试', false));
+  }
+
+  {{ js.remove_s }}() {
+    const id = this.state.deletingId;
+    const wrapped = this.pageData.wrapped === '1';
+    fetch(`${this.route}/${id}/delete`, { method: 'POST' })
+      .then(res => res.json())
+      .then(res => {
+        const ok = wrapped ? res.code === 0 : res.ok;
+        if (ok) {
+          this.delModal.close();
+          this.toast.show('删除成功');
+          setTimeout(() => window.location.reload(), 400);
+        } else {
+          this.toast.show(res.msg || '删除失败', false);
+        }
+      })
+      .catch(() => this.toast.show('网络异常，请重试', false));
+  }
+
+  notifyResult() {
+    if (document.getElementById('saved-flag').textContent) this.toast.show('保存成功');
+    const err = document.getElementById('err-flag').textContent;
+    if (err) this.toast.show(err, false);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (document.getElementById('page-data')) {
+    new ListPage();
+  }
+});

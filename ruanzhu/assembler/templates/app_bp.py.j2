@@ -1,0 +1,73 @@
+"""应用工厂：注册各业务蓝图与全局上下文。"""
+import os
+import uuid
+from pathlib import Path
+
+from flask import Flask, jsonify, render_template, request
+
+import config
+import blueprint_data
+from {{ auth_import }} import auth_bp
+from {{ dash_import }} import dash_bp
+{% for m in mods %}from {{ m.views_import_str }} import bp as {{ m.id }}_bp
+{% endfor %}
+
+_BASE = Path(config.__file__).resolve().parent
+
+def create_app():
+    app = Flask(__name__, template_folder=str(_BASE / "templates"),
+                static_folder=str(_BASE / "static"))
+    app.secret_key = config.SECRET_KEY
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(dash_bp)
+{% for m in mods %}    app.register_blueprint({{ m.id }}_bp)
+{% endfor %}
+
+    @app.route("/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.route("/upload/image", methods=["POST"])
+    def upload_image():
+        """简易图片上传：保存到 static/uploads 并返回访问地址，前端就地预览。"""
+        f = request.files.get("file")
+        if f is None or not f.filename:
+            return jsonify({"ok": False, "msg": "未收到图片文件"}), 400
+        ext = os.path.splitext(f.filename)[1].lower()
+        if ext not in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"):
+            ext = ".png"
+        save_dir = _BASE / "static" / "uploads"
+        save_dir.mkdir(parents=True, exist_ok=True)
+        name = "up_" + uuid.uuid4().hex[:12] + ext
+        f.save(str(save_dir / name))
+        return jsonify({"ok": True, "url": "/static/uploads/" + name})
+
+    @app.errorhandler(404)
+    def page_not_found(e):
+        return render_template("404.html"), 404
+
+    @app.errorhandler(500)
+    def server_error(e):
+        app.logger.exception("内部错误: %s", e)
+        return render_template("500.html"), 500
+
+    @app.after_request
+    def access_log(resp):
+        if resp.status_code >= 400:
+            app.logger.warning("%s %s -> %s", request.method, request.path, resp.status_code)
+        return resp
+
+    @app.context_processor
+    def inject_globals():
+        return {
+            "app_title": blueprint_data.APP_TITLE,
+            "app_version": blueprint_data.APP_VERSION,
+            "menu": blueprint_data.MENU,
+            "menu_groups": blueprint_data.MENU_GROUPS,
+            "user_name": "系统管理员",
+            "themes": blueprint_data.THEMES,
+            "theme_default": blueprint_data.DEFAULT_THEME,
+        }
+
+    return app

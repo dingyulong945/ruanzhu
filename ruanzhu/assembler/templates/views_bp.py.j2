@@ -1,0 +1,19 @@
+"""{{ m.name }}：列表 / 检索 / 新增 / 编辑 / 删除 / 详情 / 导出。"""
+{% import "routes.inc.j2" as R %}
+import os
+from datetime import date
+
+from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
+
+import config
+import blueprint_data
+import utils
+from {{ auth_import }} import login_required
+from {{ m.repo_import_str }} import {{ m.names.cls }}
+from {{ m.models_import_str }} import {{ m.model_cls }}
+
+bp = Blueprint("{{ m.id }}", __name__)
+repo_{{ m.id }} = {{ m.names.cls }}()
+model_{{ m.id }} = {{ m.model_cls }}()
+
+{{ R.routes(m, "bp", '"' ~ m.id ~ '.', v.wrapped_response) }}

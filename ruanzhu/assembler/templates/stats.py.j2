@@ -1,0 +1,245 @@
+"""看板统计：指标与图表数据计算（全部来自业务表实时数据）。"""
+from datetime import date, timedelta
+
+from {{ db_import }} import get_conn
+
+import blueprint_data
+
+# 模块 id → 表名
+MOD_TABLE = {
+{% for m in mods %}    "{{ m.id }}": "{{ m.names.table }}",
+{% endfor %}}
+
+# 模块 id → 日期字段（趋势图用）
+MOD_DATE_FIELD = {
+{% for m in mods %}{% set df = m.fields | selectattr('type', 'equalto', 'date') | list %}    "{{ m.id }}": "{{ df[0].name if df else '' }}",
+{% endfor %}}
+
+# 模块 id → 枚举字段清单（报表分布 / 待办提醒用）
+MOD_ENUM_FIELDS = {
+{% for m in mods %}    "{{ m.id }}": [
+{% for f in m.fields %}{% if f.type == 'enum' %}        {"field": "{{ f.name }}", "options": {{ f.options | tojson }}},
+{% endif %}{% endfor %}    ],
+{% endfor %}}
+
+
+def _table(module_id):
+    return MOD_TABLE.get(module_id, "")
+
+
+def compute_metric(metric):
+    """按 expr 计算单个指标：count / enum:f=v / avg:f / sum:f / ratio:f=v"""
+    conn = get_conn()
+    table = _table(metric.get("module", ""))
+    expr = metric.get("expr", "count")
+    if not table:
+        return 0
+    if expr == "count":
+        return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+    if expr.startswith("enum:"):
+        field, _, value = expr[5:].partition("=")
+        return conn.execute(
+            f"SELECT COUNT(*) FROM {table} WHERE {field} = ?", (value,)
+        ).fetchone()[0]
+    if expr.startswith("avg:"):
+        field = expr[4:]
+        row = conn.execute(f"SELECT AVG({field}) FROM {table}").fetchone()
+        return round(row[0], 1) if row and row[0] is not None else 0
+    if expr.startswith("sum:"):
+        field = expr[4:]
+        row = conn.execute(f"SELECT SUM({field}) FROM {table}").fetchone()
+        return round(row[0], 1) if row and row[0] is not None else 0
+    if expr.startswith("ratio:"):
+        field, _, value = expr[6:].partition("=")
+        total = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        if not total:
+            return 0
+        hit = conn.execute(
+            f"SELECT COUNT(*) FROM {table} WHERE {field} = ?", (value,)
+        ).fetchone()[0]
+        return round(hit * 100 / total, 1)
+    return 0
+
+
+def _month_buckets(months):
+    """最近 N 个自然月的月初日期标签（旧在前）。"""
+    today = date.today()
+    out = []
+    for i in range(months - 1, -1, -1):
+        y, m = today.year, today.month - i
+        while m <= 0:
+            m += 12
+            y -= 1
+        out.append(f"{y:04d}-{m:02d}")
+    return out
+
+
+def _monthly_trend(table, date_field, months=6):
+    """按自然月聚合计数，用于看板趋势图。"""
+    conn = get_conn()
+    buckets = {label: 0 for label in _month_buckets(months)}
+    rows = conn.execute(f"SELECT {date_field} AS d FROM {table}").fetchall()
+    for row in rows:
+        key = (row["d"] or "")[:7]
+        if key in buckets:
+            buckets[key] += 1
+    return [{"label": k[2:], "value": v} for k, v in sorted(buckets.items())]
+
+
+def compute_chart(chart):
+    """返回 [{label, value}]；支持 enum 分组、近 N 天趋势与按月聚合。"""
+    conn = get_conn()
+    table = _table(chart.get("module", ""))
+    group_by = chart.get("group_by", "")
+    if not table or not group_by:
+        return []
+    if group_by == "__monthly":
+        date_field = MOD_DATE_FIELD.get(chart["module"], "")
+        if not date_field:
+            return []
+        return _monthly_trend(table, date_field)
+    if group_by.startswith("__recent_days"):
+        days = int(group_by.split(":")[1]) if ":" in group_by else 30
+        date_field = MOD_DATE_FIELD.get(chart["module"], "")
+        if not date_field:
+            return []
+        today = date.today()
+        buckets = {}
+        for i in range(days - 1, -1, -1):
+            buckets[(today - timedelta(days=i)).isoformat()] = 0
+        rows = conn.execute(f"SELECT {date_field} AS d FROM {table}").fetchall()
+        for row in rows:
+            d = (row["d"] or "")[:10]
+            if d in buckets:
+                buckets[d] += 1
+        points = sorted(buckets.items())
+        # 按天太密，按 5 天聚合展示
+        step = 5
+        out = []
+        for i in range(0, len(points), step):
+            chunk = points[i:i + step]
+            out.append({"label": chunk[0][0][5:], "value": sum(v for _, v in chunk)})
+        return out
+    rows = conn.execute(
+        f"SELECT {group_by} AS g, COUNT(*) AS c FROM {table} GROUP BY {group_by} ORDER BY c DESC"
+    ).fetchall()
+    return [{"label": r["g"], "value": r["c"]} for r in rows]
+
+
+def _mod_name(mid):
+    return blueprint_data.MODULES.get(mid, {}).get("name", mid)
+
+
+def module_counts():
+    """各业务模块记录总数（报表中心 / 看板快捷入口）。"""
+    conn = get_conn()
+    out = []
+    for mid, table in MOD_TABLE.items():
+        try:
+            cnt = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        except Exception:
+            cnt = 0
+        out.append({"id": mid, "name": _mod_name(mid), "count": cnt})
+    return out
+
+
+def dashboard_trend():
+    """近 6 个月业务单量趋势（取首个含日期字段的模块）。"""
+    for mid, df in MOD_DATE_FIELD.items():
+        if df:
+            return _monthly_trend(MOD_TABLE[mid], df)
+    return []
+
+
+def enum_distributions(top=4):
+    """前 N 个含枚举字段模块的选项分布，供报表中心展示。"""
+    conn = get_conn()
+    out = []
+    for mid, enums in MOD_ENUM_FIELDS.items():
+        if not enums:
+            continue
+        table = MOD_TABLE[mid]
+        f = enums[0]
+        rows = conn.execute(
+            f"SELECT {f['field']} AS g, COUNT(*) AS c FROM {table} GROUP BY {f['field']} ORDER BY c DESC"
+        ).fetchall()
+        out.append({
+            "id": mid,
+            "name": _mod_name(mid),
+            "title": f"{_mod_name(mid)}分布",
+            "points": [{"label": r["g"], "value": r["c"]} for r in rows if r["g"] is not None],
+        })
+        if len(out) >= top:
+            break
+    return out
+
+
+def recent_activities(limit=18):
+    """跨模块合并的最近动态（按各模块日期字段倒序），用于操作日志页。"""
+    conn = get_conn()
+    acts = []
+    action_pool = ["查询", "新增", "更新", "导出"]
+    idx = 0
+    for mid, table in MOD_TABLE.items():
+        df = MOD_DATE_FIELD.get(mid, "")
+        if not df:
+            continue
+        try:
+            rows = conn.execute(
+                f"SELECT * FROM {table} ORDER BY {df} DESC LIMIT 6"
+            ).fetchall()
+        except Exception:
+            continue
+        for r in rows:
+            target = str(r[1]) if len(r) > 1 and r[1] is not None else f"#{r[0]}"
+            acts.append({
+                "module": _mod_name(mid),
+                "action": action_pool[idx % len(action_pool)],
+                "target": target,
+                "time": str(r[df] or ""),
+            })
+            idx += 1
+    acts.sort(key=lambda a: a["time"], reverse=True)
+    return acts[:limit]
+
+
+def pending_notices(limit=12):
+    """汇总各模块"待处理"类枚举记录，生成消息中心待办提醒。"""
+    conn = get_conn()
+    out = []
+    keywords = ("待", "未", "进行中")
+    for mid, enums in MOD_ENUM_FIELDS.items():
+        table = MOD_TABLE[mid]
+        name = _mod_name(mid)
+        for f in enums:
+            for opt in f["options"]:
+                if not any(k in opt for k in keywords):
+                    continue
+                try:
+                    cnt = conn.execute(
+                        f"SELECT COUNT(*) FROM {table} WHERE {f['field']} = ?", (opt,)
+                    ).fetchone()[0]
+                except Exception:
+                    cnt = 0
+                if cnt:
+                    out.append({"module": name, "label": opt, "count": cnt})
+    out.sort(key=lambda x: x["count"], reverse=True)
+    return out[:limit]
+
+
+def build_dashboard_data(dashboard):
+    metrics = []
+    for met in dashboard.get("metrics", []):
+        metrics.append({
+            "label": met.get("label", ""),
+            "value": compute_metric(met),
+            "unit": met.get("unit", ""),
+        })
+    charts = []
+    for ch in dashboard.get("charts", []):
+        charts.append({
+            "title": ch.get("title", ""),
+            "type": ch.get("type", "bar"),
+            "points": compute_chart(ch),
+        })
+    return metrics, charts

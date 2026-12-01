@@ -1,0 +1,41 @@
+{% raw %}{% extends "base.html" %}{% endraw %}
+{% raw %}{% block page_title %}操作日志{% endblock %}{% endraw %}
+{% raw %}{% block content %}{% endraw %}
+<div class="page-head">
+  <h2 class="page-title">操作日志</h2>
+  <div class="actions">
+    <button class="btn btn-plain" onclick="window.print()"><svg class="icon"><use href="#i-download"/></svg>导出日志</button>
+  </div>
+</div>
+{% raw %}
+<div class="stat-strip">
+  <div class="stat-cell">
+    <div class="stat-num">{{ total }}</div>
+    <div class="stat-desc">最近动态条数</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-num">{{ today_cnt }}</div>
+    <div class="stat-desc">今日操作</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-num">{{ module_cnt }}</div>
+    <div class="stat-desc">覆盖业务模块</div>
+  </div>
+</div>
+
+<div class="panel-card">
+  <h3 class="panel-title"><svg class="icon"><use href="#i-clock"/></svg>最近操作动态</h3>
+  {% for a in acts %}
+  <div class="log-item">
+    <span class="log-time">{{ a.time }}</span>
+    <span class="log-module">{{ a.module }}</span>
+    <span class="log-action">{{ a.action }}</span>
+    <span class="log-target">{{ a.target }}</span>
+  </div>
+  {% endfor %}
+  {% if not acts %}
+  <p style="color: var(--muted); font-size: 13px; padding: 12px 0;">暂无操作记录。</p>
+  {% endif %}
+</div>
+{% endraw %}
+{% raw %}{% endblock %}{% endraw %}
