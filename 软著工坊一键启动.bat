@@ -1,7 +1,7 @@
 @echo off
-title RuanZhu Workshop - Launcher
 cd /d "%~dp0"
 setlocal
+title RuanZhu Workshop Launcher
 
 echo ============================================
 echo   RuanZhu Workshop - One-Click Launcher
@@ -10,68 +10,54 @@ echo ============================================
 echo.
 
 where python >nul 2>nul
-if errorlevel 1 (
-    echo [ERROR] Python not found. Install Python 3.10 or newer first,
-    echo         and CHECK "Add Python to PATH" during setup. Download:
-    echo         https://www.python.org/downloads/
-    echo.
-    pause
-    exit /b 1
-)
+if errorlevel 1 goto :nopython
 
-rem Rebuild .venv when it exists but lacks a Windows interpreter (copied from Mac/Linux)
-if exist ".venv" if not exist ".venv\Scripts\python.exe" (
-    echo [WARN] Invalid .venv detected (maybe copied from Mac/Linux). Rebuilding...
-    rmdir /s /q ".venv"
-)
+if exist ".venv\Scripts\python.exe" goto :ready
+if not exist ".venv" goto :mkvenv
+echo [WARN] Invalid .venv detected (copied from Mac/Linux?). Rebuilding...
+rmdir /s /q ".venv"
 
-if not exist ".venv" (
-    echo [1/3] Creating virtual environment...
-    python -m venv .venv
-    if errorlevel 1 goto :fail
-    echo.
-    echo [2/3] Installing dependencies (Tsinghua mirror, 1-3 min, keep this window open)...
-    ".venv\Scripts\python.exe" -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt
-    if errorlevel 1 goto :fail
-    echo.
-    echo [3/3] Installing Chromium for screenshots (1-2 min)...
-    ".venv\Scripts\python.exe" -m playwright install chromium
-    if errorlevel 1 (
-        echo.
-        echo [WARN] Chromium install failed: only the screenshot feature is affected,
-        echo        console and document generation still work.
-        echo        To retry later run:
-        echo        .venv\Scripts\python.exe -m playwright install chromium
-        echo.
-    )
-) else (
-    echo [1/2] Environment already ready.
-)
-
+:mkvenv
+echo [1/3] Creating virtual environment...
+python -m venv .venv
+if errorlevel 1 goto :fail
 echo.
-echo Starting console: http://127.0.0.1:8765
-echo The browser will open automatically once the console is ready.
+echo [2/3] Installing dependencies (Tsinghua mirror, 1-3 min, keep this window open)...
+".venv\Scripts\python.exe" -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt
+if errorlevel 1 goto :fail
+echo.
+echo [3/3] Installing Chromium for screenshots (1-2 min)...
+".venv\Scripts\python.exe" -m playwright install chromium
+if errorlevel 1 echo [WARN] Chromium install failed: only screenshots are affected. Retry later with: ".venv\Scripts\python.exe" -m playwright install chromium
+
+:ready
+echo.
+echo Environment ready. Starting console: http://127.0.0.1:8765
+echo The browser opens automatically once the console is up.
 echo Keep this window open; closing it stops the console.
 echo.
 ".venv\Scripts\python.exe" -m webapp.app
-if errorlevel 1 goto :fail
-
 echo.
 echo Console stopped. Double-click this script to start again.
 pause
 exit /b 0
 
+:nopython
+echo.
+echo [ERROR] Python not found.
+echo Install Python 3.10 or newer, and CHECK "Add Python to PATH" during setup.
+echo Download: https://www.python.org/downloads/
+echo.
+echo Press any key to close.
+pause >nul
+exit /b 1
+
 :fail
 echo.
-echo ============================================
-echo   [ERROR] Startup failed - see messages above.
-echo   Common causes:
-echo     1. pip timeout / network  -^> double-click this script to retry
-echo     2. Port 8765 in use       -^> close the old process and retry
-echo     3. Python too old         -^> install 3.10 or newer
-echo   Take a screenshot of the full error above for feedback.
-echo   Press any key to close.
-echo ============================================
-echo.
+echo [ERROR] Startup failed - see the error message above.
+echo   1. pip timeout / network problem  - retry by double-clicking this script
+echo   2. Port 8765 already in use       - close the old console process first
+echo   3. Python version too old         - install 3.10 or newer
+echo Press any key to close.
 pause >nul
 exit /b 1
