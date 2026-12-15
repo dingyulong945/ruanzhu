@@ -12,21 +12,30 @@ echo.
 where python >nul 2>nul
 if errorlevel 1 goto :nopython
 
-if exist ".venv\Scripts\python.exe" goto :ready
-if not exist ".venv" goto :mkvenv
-echo [WARN] Invalid .venv detected (copied from Mac/Linux?). Rebuilding...
-rmdir /s /q ".venv"
-
-:mkvenv
-echo [1/3] Creating virtual environment...
+if exist ".venv\Scripts\python.exe" goto :checkdeps
+if exist ".venv" echo [WARN] Invalid .venv detected (copied from Mac/Linux?). Rebuilding...
+if exist ".venv" rmdir /s /q ".venv"
+echo [1/2] Creating virtual environment...
 python -m venv .venv
 if errorlevel 1 goto :fail
-echo.
-echo [2/3] Installing dependencies (Tsinghua mirror, 1-3 min, keep this window open)...
+goto :pip_install
+
+:checkdeps
+echo [1/2] Checking installed dependencies...
+".venv\Scripts\python.exe" -c "import flask, docx, requests, playwright" >nul 2>nul
+if errorlevel 1 echo [WARN] Dependencies missing or incomplete. Installing...
+if errorlevel 1 goto :pip_install
+echo Dependencies OK.
+goto :chromium
+
+:pip_install
+echo Installing dependencies (Tsinghua mirror, 1-3 min, keep this window open)...
 ".venv\Scripts\python.exe" -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt
 if errorlevel 1 goto :fail
 echo.
-echo [3/3] Installing Chromium for screenshots (1-2 min)...
+
+:chromium
+echo [2/2] Ensuring Chromium (quick no-op if already installed)...
 ".venv\Scripts\python.exe" -m playwright install chromium
 if errorlevel 1 echo [WARN] Chromium install failed: only screenshots are affected. Retry later with: ".venv\Scripts\python.exe" -m playwright install chromium
 
