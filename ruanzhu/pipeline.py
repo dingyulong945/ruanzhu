@@ -32,7 +32,10 @@ from .audit import check_consistency, write_report, diff_runs
 
 def _cached_blueprint_compatible(bp: dict) -> bool:
     """旧版缓存（尤其历史 LLM 蓝图）可能缺 gen 规格/结构不兼容，导致装配崩溃；
-    缓存复用前做 schema 兼容校验，不合格即丢弃重建。"""
+    缓存复用前做 schema 兼容校验，不合格即丢弃重建。含「定制业务」占位标签的
+    旧蓝图一并失效重建（新版会从软件名推导真实行业标签）。"""
+    if "定制" in (bp.get("industry_label") or ""):
+        return False
     for m in bp.get("modules", []):
         fields = m.get("fields")
         if not fields:

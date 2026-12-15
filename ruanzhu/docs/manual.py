@@ -78,17 +78,16 @@ def build_manual(bp: dict, manifest: list, shots_dir: Path, out_dir: Path, model
 
     doc = new_doc(bp["software_name"])
 
-    # ---- 封面（不插入空段落，用段前距下沉标题；不含任何日期数据） ----
+    # ---- 封面（不插入空段落，用段前距下沉标题；不含任何日期/行业标签数据） ----
     title = add_para(doc, bp["software_name"], center=True, bold=True, size=26)
     title.paragraph_format.space_before = Pt(170)
-    add_para(doc, "用 户 操 作 说 明 书", center=True, bold=True, size=20)
-    sub = add_para(doc, bp["industry_label"] + "业务管理平台", center=True, size=14)
+    sub = add_para(doc, "用 户 操 作 说 明 书", center=True, bold=True, size=20)
     sub.paragraph_format.space_before = Pt(110)
     doc.add_page_break()
 
     # ---- 1 概述 ----
     add_heading_cn(doc, "1 软件概述", 1)
-    add_para(doc, bp["software_name"] + "是一套面向" + bp["industry_label"] + "业务场景的 Web 管理系统。")
+    add_para(doc, bp["software_name"] + "是一套面向日常业务管理的 Web 管理系统。")
     add_para(doc, overview)
     add_para(doc, "系统采用浏览器/服务器（B/S）结构，用户在浏览器中完成全部业务操作，数据集中保存在服务端数据库中。")
     doc.add_page_break()

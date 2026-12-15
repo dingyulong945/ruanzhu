@@ -103,7 +103,9 @@ def api_probe():
         return jsonify({"ok": False, "error": "未知模型"}), 400
     try:
         t0 = time.time()
-        llm.chat(model, "你是连通性探针。", "回复两个字：可用", max_tokens=30, stage="probe")
+        # 思考模型（GLM/seed 等）reasoning token 会消耗 max_tokens 预算，
+        # 给太小会导致 content 为空——探测按实际可用预算放大
+        llm.chat(model, "你是连通性探针。", "回复两个字：可用", max_tokens=2000, stage="probe")
         return jsonify({"ok": True, "elapsed_s": round(time.time() - t0, 2)})
     except llm.LLMError as e:
         raw = str(e)

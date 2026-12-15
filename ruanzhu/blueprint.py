@@ -21,9 +21,11 @@ GENERIC_OFFICE_KEYWORDS = [
 # 行业级黑名单豁免：该词在下列行业属于合法核心业务（如小区物业的访客登记）
 BLACKLIST_EXEMPT = {
     "community_property": ["访客登记", "来访登记"],
+    "campus_attendance": ["考勤", "签到", "请假", "缺勤"],  # 考勤签到软件本身即以此为业务主体
 }
 
 INDUSTRY_PKG = {
+    "campus_attendance": ["campus_attend", "stu_checkin", "attend_manage"],
     "industrial_device": ["device_inspect", "equip_manage", "machine_patrol"],
     "education_training": ["train_course", "edu_manage", "course_admin"],
     "community_property": ["community_order", "property_service", "grid_dispatch"],
@@ -56,6 +58,7 @@ def _user_prompt(name: str, industry: dict, industry_key: str) -> str:
 4. dashboard：4 个指标（引用上面模块，expr 形如 "count" / "enum:字段=某选项" / "avg:字段" / "sum:字段" / "ratio:字段=某选项"）+ 3 个图表（bar/pie，group_by 为模块内 enum 或 "__recent_days:30"）；
 5. vocab：至少 3 个词表池，每池 ≥6 个贴合行业的词条（中文），供生成演示数据；
 6. menu_groups：把全部模块按业务语义分成 2-4 个一级菜单组，每组 1-4 个模块，所有模块必须出现且仅出现一次，组名 2-6 个中文；
+7. industry_label：3-8 字行业标签（如「宠物寄养」「校园考勤」），不得含「定制」「业务」字样；
 7. intro：100-160 字的系统简介，写具体业务环节与指标，不要空话套话；
 8. image_keywords：用于图片检索的英文关键词。
 
@@ -66,6 +69,7 @@ def _user_prompt(name: str, industry: dict, industry_key: str) -> str:
   "menu_groups": [{{"name": "组名", "modules": ["模块id", ...]}}],
   "dashboard": {{"title": "...", "metrics": [{{"id": "...", "label": "...", "module": "模块id", "expr": "...", "unit": "..."}}], "charts": [{{"id": "c1", "type": "bar|pie", "title": "...", "module": "模块id", "group_by": "..."}}]}},
   "intro": "...",
+  "industry_label": "行业标签",
   "image_keywords": "english keywords"
 }}"""
     example = json.dumps(industry["modules"][0], ensure_ascii=False)[:900]
@@ -79,6 +83,7 @@ def _user_prompt(name: str, industry: dict, industry_key: str) -> str:
 4. dashboard：4 个指标（引用上面模块，expr 形如 "count" / "enum:字段=某选项" / "avg:字段" / "sum:字段" / "ratio:字段=某选项"）+ 3 个图表（bar/pie，group_by 为模块内 enum 或 "__recent_days:30"）；
 5. vocab：至少 3 个词表池，每池 ≥6 个贴合行业的词条（中文），供生成演示数据；
 6. menu_groups：把全部模块按业务语义分成 2-4 个一级菜单组（如“项目运营”“安全管理”），每组 1-4 个模块，所有模块必须出现且仅出现一次，组名 2-6 个中文；
+7. industry_label：3-8 字行业标签（如「宠物寄养」「校园考勤」），不得含「定制」「业务」字样；
 7. intro：100-160 字的系统简介，写具体业务环节与指标，不要空话套话；
 8. image_keywords：用于图片检索的英文关键词，如 "industrial machine factory equipment"。
 
@@ -92,6 +97,7 @@ def _user_prompt(name: str, industry: dict, industry_key: str) -> str:
   "menu_groups": [{{"name": "组名", "modules": ["模块id", ...]}}],
   "dashboard": {{"title": "...", "metrics": [{{"id": "...", "label": "...", "module": "模块id", "expr": "...", "unit": "..."}}], "charts": [{{"id": "c1", "type": "bar|pie", "title": "...", "module": "模块id", "group_by": "..."}}]}},
   "intro": "...",
+  "industry_label": "行业标签",
   "image_keywords": "english keywords"
 }}"""
 
@@ -304,7 +310,8 @@ def _from_llm(name: str, industry_key: str, seed: int, model: str = "") -> dict 
             _user_prompt(name, get_industry(industry_key), industry_key),
             max_tokens=9000, stage="blueprint",
         )
-    except llm.LLMError:
+    except llm.LLMError as e:
+        print(f"[blueprint] AI 蓝图调用失败: {str(e)[:200]}")
         return None
     errs = _validate_design(design) + _validate_metrics(design) + _validate_menu_groups(design)
     if errs:
@@ -356,11 +363,39 @@ def _from_builtin(name: str, industry_key: str, seed: int) -> dict:
     }
 
 
+def _industry_label(design_label: str, industry_key: str, name: str) -> str:
+    """行业标签：LLM 输出优先；custom 行业从软件名推导业务域；统一去掉尾部「管理」
+    避免模板拼出「培训管理管理平台」这类冗余，且绝不使用「定制业务」占位词。"""
+    label = (design_label or "").strip()
+    if not label or "定制" in label:
+        ind = get_industry(industry_key)
+        if ind:
+            label = ind.get("label", "")
+        else:
+            core = re.sub(r"(信息管理系统|管理系统|管理软件|管理平台|服务平台|记录软件|软件|系统|平台|记录)",
+                          "", name).strip()
+            label = core or "综合管理"
+    label = re.sub(r"管理$", "", label).strip()
+    return (label[:8] or "综合管理")
+
+
 def build_blueprint(name: str, industry_key: str, seed: int, name_ascii: str = "sys",
                     use_llm: bool = True, model: str = "") -> dict:
-    design = _from_llm(name, industry_key, seed, model=model) if use_llm else None
+    design = None
+    if use_llm:
+        design = _from_llm(name, industry_key, seed, model=model)
     source = "llm"
     if design is None:
+        # 定制行业（未内置）且 AI 蓝图失败：区分「用户关闭 AI」与「AI 调用失败」，避免误导
+        if not get_industry(industry_key) and industry_key == "custom":
+            if not use_llm:
+                raise RuntimeError(
+                    f"软件「{name}」所属行业未内置（识别为 custom），且已关闭 AI 设计，"
+                    f"无法保证功能与业务强相关。请开启 AI 生成。")
+            raise RuntimeError(
+                f"软件「{name}」所属行业未内置（识别为 custom），AI 蓝图生成失败"
+                f"（网络波动/超时，或输出未通过业务相关性校验），请重试或更换模型；"
+                f"也可先在 ruanzhu/industries.py 补充该行业内置定义实现零调用模板生成。")
         design = _from_builtin(name, industry_key, seed)
         source = "builtin"
 
@@ -396,7 +431,7 @@ def build_blueprint(name: str, industry_key: str, seed: int, name_ascii: str = "
         "completion_date": _derive_completion_date(seed),
         "published": "未发表",
         "industry_key": industry_key,
-        "industry_label": design.get("industry_label") or get_industry(industry_key).get("label", "定制业务"),
+        "industry_label": _industry_label(design.get("industry_label", ""), industry_key, name),
         "seed": seed,
         "package_name": _pkg_name(industry_key, seed, name_ascii),
         "login": {"username": "admin", "password": "admin123"},
